@@ -54,5 +54,5 @@ export default defineConfig([
     ["usecases", "interfaces", "controllers", "repositories", "services", "infrastructure"],
     ["mongodb", "ollama"],
   ),
-  globalIgnores([".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts", "node_modules/**"]),
+  globalIgnores([".worker-build/**", ".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts", "node_modules/**"]),
 ]);

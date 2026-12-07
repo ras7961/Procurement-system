@@ -7,13 +7,14 @@ const STRONG_SECRET = "Zk3p9Qw8Lm2Xv7Ra5Ty1Hn6Bc4Df0GsJu-_ExampleFree";
 const strong = STRONG_SECRET.replace("ExampleFree", "q8W2e9R4t6");
 
 describe("JWT configuration", () => {
-  it("applies documented defaults (15 minute access tokens)", () => {
+  it("applies documented defaults (1 hour idle timeout, 8 hour absolute lifetime)", () => {
     const settings = new EnvironmentConfiguration({ ...base, NODE_ENV: "development", JWT_SECRET: strong }).getJwtSettings();
 
     expect(settings).toMatchObject({
       issuer: "procurement-system",
       audience: "procurement-system-api",
-      accessTokenTtlSeconds: 900,
+      accessTokenTtlSeconds: 3600,
+      sessionMaxLifetimeSeconds: 28800,
       secretSource: "environment",
     });
     expect(settings.secret).toBe(strong);
@@ -100,5 +101,11 @@ describe("JWT configuration", () => {
     for (const ttl of ["60", "3600"]) {
       expect(new EnvironmentConfiguration({ ...base, JWT_SECRET: strong, JWT_ACCESS_TOKEN_TTL_SECONDS: ttl }).validateConfiguration().valid).toBe(true);
     }
+  });
+
+  it("Stage 20: reads the absolute session lifetime, caps it at 8 hours, and refuses an idle timeout longer than it", () => {
+    expect(new EnvironmentConfiguration({ ...base, JWT_SECRET: strong, JWT_SESSION_MAX_LIFETIME_SECONDS: "7200" }).getJwtSettings().sessionMaxLifetimeSeconds).toBe(7200);
+    expect(() => new EnvironmentConfiguration({ ...base, JWT_SECRET: strong, JWT_SESSION_MAX_LIFETIME_SECONDS: "28801" }).getJwtSettings()).toThrow();
+    expect(() => new EnvironmentConfiguration({ ...base, JWT_SECRET: strong, JWT_ACCESS_TOKEN_TTL_SECONDS: "3600", JWT_SESSION_MAX_LIFETIME_SECONDS: "1800" }).getJwtSettings()).toThrow();
   });
 });

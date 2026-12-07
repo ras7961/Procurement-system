@@ -61,6 +61,8 @@ export const PACKAGE_HOMES: Record<string, string[]> = {
 
 /** The composition root is the one file that may wire every layer together. */
 export const COMPOSITION_ROOT = "infrastructure/container.ts";
+/** Next.js requires this file at the root of src/. It is a framework entry point that only starts infrastructure jobs. */
+export const FRAMEWORK_ENTRY = "instrumentation.ts";
 const COMPOSITION_ROOT_LAYERS: Layer[] = [
   "entities",
   "shared",
@@ -142,6 +144,12 @@ export function checkFile(relativePath: string, source: string): string[] {
   const violations: string[] = [];
   const fromLayer = relativePath.split("/")[0] as Layer;
   const rule = LAYER_RULES[fromLayer];
+
+  if (relativePath === FRAMEWORK_ENTRY) {
+    return collectImports(source)
+      .filter((spec) => spec.startsWith("@/") && !spec.startsWith("@/infrastructure/"))
+      .map((spec) => `${relativePath}: may only import from infrastructure/ (found "${spec}")`);
+  }
 
   if (!rule) {
     return [`${relativePath}: is not inside a known layer folder`];

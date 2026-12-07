@@ -300,7 +300,7 @@ export function defineAuthApiScenarios(label: string, createWorld: () => Promise
         expect(token).toMatch(JWT_SHAPE);
         expect(JSON.parse(Buffer.from(token.split(".")[0]!, "base64url").toString()).alg).toBe("HS256");
         expectCookieAttributes(sent.setCookie);
-        expect(sent.setCookie).toMatch(/Max-Age=(89\d|900)(;|$)/); // the 15-minute default, minus the milliseconds since issuing
+        expect(sent.setCookie).toMatch(/Max-Age=(359\d|3600)(;|$)/); // the 1-hour idle default (Stage 20), minus the milliseconds since issuing
         expect(sent.setCookie).not.toMatch(/Expires/i);
 
         expect(sent.body.data.user).toMatchObject({ userId: user.userId, email: user.email, roleName: "Supplier", status: "Active" });

@@ -1,3 +1,25 @@
+import { MongoAwardDecisionRepository } from "@/repositories/MongoAwardDecisionRepository";
+import { CompleteAwardApprovalUseCase } from "@/usecases/award/CompleteAwardApprovalUseCase";
+import { DecideAwardUseCase } from "@/usecases/award/DecideAwardUseCase";
+import { PrepareAwardUseCase } from "@/usecases/award/PrepareAwardUseCase";
+import { AwardController } from "@/controllers/AwardController";
+import { MongoAwardRepository } from "@/repositories/MongoAwardRepository";
+import { ClosedAwardCreationPolicy } from "@/services/ClosedAwardCreationPolicy";
+import { CreateAwardUseCase } from "@/usecases/award/CreateAwardUseCase";
+import { AwardAuthorityController } from "@/controllers/AwardAuthorityController";
+import { MongoAwardApprovalAuthorityRepository } from "@/repositories/MongoAwardApprovalAuthorityRepository";
+import { ConfiguredAwardAuthorityPolicy } from "@/services/ConfiguredAwardAuthorityPolicy";
+import { AssignAwardApprovalAuthorityUseCase } from "@/usecases/award/AssignAwardApprovalAuthorityUseCase";
+import { ValidateAwardApprovalAuthorityUseCase } from "@/usecases/award/ValidateAwardApprovalAuthorityUseCase";
+import { ContractController } from "@/controllers/ContractController";
+import { MongoContractAmendmentRepository, MongoContractMilestoneRepository, MongoContractRepository, MongoSupplierPerformanceRepository } from "@/repositories/MongoContractRepositories";
+import { CreateContractFromAwardUseCase } from "@/usecases/contract/CreateContractFromAwardUseCase";
+import { ContractAdministrationUseCase } from "@/usecases/contract/ContractAdministrationUseCase";
+import { SupplierPerformanceUseCase } from "@/usecases/performance/SupplierPerformanceUseCase";
+import { AIAnalysisController } from "@/controllers/AIAnalysisController";
+import { LlamaServerAIServiceAdapter } from "@/infrastructure/ai/LlamaServerAIServiceAdapter";
+import { MongoAIAnalysisRepository } from "@/repositories/MongoAIAnalysisRepository";
+import { AIDecisionSupportUseCase } from "@/usecases/ai/AIDecisionSupportUseCase";
 import { describe, expect, it, vi } from "vitest";
 import { createContainer } from "@/infrastructure/container";
 import { MongoRoleRepository } from "@/repositories/MongoRoleRepository";
@@ -26,7 +48,7 @@ import { SeedRolesUseCase } from "@/usecases/authorization/SeedRolesUseCase";
 import { RegisterSupplierUseCase } from "@/usecases/authentication/RegisterSupplierUseCase";
 
 describe("composition root (Stage 1B wiring)", () => {
-  it("wires the Mongo repositories and the Argon2id password service", () => {
+  it("wires the Mongo repositories and the Argon2id password service", async () => {
     const container = createContainer({ NODE_ENV: "test" });
 
     expect(container.userRepository).toBeInstanceOf(MongoUserRepository);
@@ -43,6 +65,36 @@ describe("composition root (Stage 1B wiring)", () => {
     expect(container.evaluationRepository).toBeInstanceOf(MongoEvaluationRepository);
     expect(container.bidEvaluation).toBeInstanceOf(BidEvaluationUseCase);
     expect(container.evaluationController).toBeInstanceOf(EvaluationController);
+    expect(container.aiAnalysisRepository).toBeInstanceOf(MongoAIAnalysisRepository);
+    expect(container.aiService).toBeInstanceOf(LlamaServerAIServiceAdapter);
+    expect(container.aiDecisionSupport).toBeInstanceOf(AIDecisionSupportUseCase);
+    expect(container.aiAnalysisController).toBeInstanceOf(AIAnalysisController);
+    expect(container.contractRepository).toBeInstanceOf(MongoContractRepository);
+    expect(container.contractMilestoneRepository).toBeInstanceOf(MongoContractMilestoneRepository);
+    expect(container.contractAmendmentRepository).toBeInstanceOf(MongoContractAmendmentRepository);
+    expect(container.supplierPerformanceRepository).toBeInstanceOf(MongoSupplierPerformanceRepository);
+    expect(container.contractAdministration).toBeInstanceOf(ContractAdministrationUseCase);
+    expect(container.createContractFromAward).toBeInstanceOf(CreateContractFromAwardUseCase);
+    expect(container.supplierPerformanceUseCase).toBeInstanceOf(SupplierPerformanceUseCase);
+    expect(container.contractController).toBeInstanceOf(ContractController);
+    expect(container.awardApprovalAuthorityRepository).toBeInstanceOf(MongoAwardApprovalAuthorityRepository);
+    expect(container.assignAwardAuthority).toBeInstanceOf(AssignAwardApprovalAuthorityUseCase);
+    expect(container.validateAwardAuthority).toBeInstanceOf(ValidateAwardApprovalAuthorityUseCase);
+    expect(container.awardAuthorityController).toBeInstanceOf(AwardAuthorityController);
+    expect(container.awardRepository).toBeInstanceOf(MongoAwardRepository);
+    expect(container.createAward).toBeInstanceOf(CreateAwardUseCase);
+    expect(container.awardController).toBeInstanceOf(AwardController);
+    // Stage 6C: decisions are persisted by the Mongo decision repository; preparation is an internal use case with no creation endpoint.
+    expect(container.awardDecisionRepository).toBeInstanceOf(MongoAwardDecisionRepository);
+    expect(container.prepareAward).toBeInstanceOf(PrepareAwardUseCase);
+    expect(container.decideAward).toBeInstanceOf(DecideAwardUseCase);
+    expect(container.completeAwardApproval).toBeInstanceOf(CompleteAwardApprovalUseCase);
+    // Nobody may create an award until the policy is decided: the wired policy is the closed one.
+    expect(container.awardCreationPolicy).toBeInstanceOf(ClosedAwardCreationPolicy);
+    await expect(container.awardCreationPolicy.canCreateAward({ userId: "u", roleName: "Administrator" }, "t")).resolves.toBe(false);
+    // Stage 6E: without AWARD_AUTHORITY_ADMIN_USER_IDS nobody may assign authority: the configured policy is empty, i.e. CLOSED.
+    expect(container.awardAuthorityPolicy).toBeInstanceOf(ConfiguredAwardAuthorityPolicy);
+    await expect(container.awardAuthorityPolicy.canAdministerAuthority({ userId: "u", roleName: "Administrator" })).resolves.toBe(false);
     expect(container.passwordService).toBeInstanceOf(Argon2PasswordService);
   });
 

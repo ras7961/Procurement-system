@@ -1,4 +1,5 @@
-import { RoleNotFoundException, UserNotFoundException } from "@/entities/exceptions";
+import { AuthenticationRequiredException, RoleNotFoundException, UserNotFoundException } from "@/entities/exceptions";
+import { noCredentialState, type CredentialStateRepositoryInterface } from "@/interfaces/repositories/CredentialStateRepositoryInterface";
 import type { RoleRepositoryInterface } from "@/interfaces/repositories/RoleRepositoryInterface";
 import type { UserRepositoryInterface } from "@/interfaces/repositories/UserRepositoryInterface";
 import { toUserResponse, type GetCurrentUserInput, type UserResponseDto } from "./dtos";
@@ -14,6 +15,8 @@ export class GetCurrentUserUseCase {
   constructor(
     private readonly users: UserRepositoryInterface,
     private readonly roles: RoleRepositoryInterface,
+    /** Stage 11 (optional so existing wiring keeps working): password-change state and session cut-off. */
+    private readonly credentials: CredentialStateRepositoryInterface = noCredentialState,
   ) {}
 
   async execute(input: GetCurrentUserInput): Promise<UserResponseDto> {
@@ -26,6 +29,12 @@ export class GetCurrentUserUseCase {
 
     const role = await this.roles.findById(user.roleId);
     if (role === null) throw new RoleNotFoundException();
-    return toUserResponse(user, role);
+
+    // Stage 11: a token issued before the last password change/reset is no longer a valid session.
+    const state = await this.credentials.get(user.userId);
+    if (state.sessionsValidFrom !== null && typeof input.tokenIssuedAt === "number" && input.tokenIssuedAt < Math.floor(state.sessionsValidFrom.getTime() / 1000)) {
+      throw new AuthenticationRequiredException();
+    }
+    return { ...toUserResponse(user, role), ...(state.mustChangePassword ? { mustChangePassword: true as const } : {}) };
   }
 }

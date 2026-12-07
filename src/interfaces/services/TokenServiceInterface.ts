@@ -18,6 +18,14 @@
 export interface AuthTokenClaims {
   userId: string;
   roleId: string;
+  /** Stage 11: when the token was issued, in whole seconds since 1970. Present on verified tokens; lets a password change end older sessions. */
+  issuedAt?: number;
+  /** Stage 20: the session this token belongs to (constant while the session is renewed). Logout revokes the whole session. */
+  sessionId?: string;
+  /** Stage 20: when the user actually signed in, in whole seconds. Never changes on renewal; the absolute lifetime and password-change cut-off use it. */
+  authenticatedAt?: number;
+  /** Stage 20: the token's own (idle) expiry, in whole seconds. */
+  expiresAt?: number;
 }
 
 export interface IssuedToken {
@@ -31,6 +39,13 @@ export interface TokenServiceInterface {
 
   /** Returns the claims of a valid token, or null. */
   verify(token: string): Promise<AuthTokenClaims | null>;
+
+  /**
+   * Stage 20 (sliding session): a fresh token for the same session when the caller is active, or null when no renewal is due.
+   * Takes the claims verify() just returned. Never extends the absolute session lifetime. Optional: an implementation without
+   * sliding sessions simply omits it.
+   */
+  renew?(claims: AuthTokenClaims): Promise<IssuedToken | null>;
 
   /** Invalidates the token on the server side where the implementation supports it. */
   revoke(token: string): Promise<void>;

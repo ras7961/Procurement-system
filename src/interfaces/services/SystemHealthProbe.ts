@@ -1,4 +1,4 @@
-import type { ConfigurationStatus, DatabaseStatus } from "@/shared/types/health";
+import type { AIStatus, ConfigurationStatus, DatabaseStatus } from "@/shared/types/health";
 
 /**
  * Port used by CheckSystemHealthUseCase to ask the outside world about its own
@@ -10,5 +10,7 @@ export interface SystemHealthProbe {
   checkConfiguration(): ConfigurationStatus;
   /** Must not throw: failures are reported as status "down". */
   checkDatabase(): Promise<DatabaseStatus>;
+  /** Stage 22. Must not throw, and must not reveal model paths, server responses or errors: failures are reported as "unavailable". */
+  checkAi(): Promise<AIStatus>;
   getEnvironment(): string;
 }

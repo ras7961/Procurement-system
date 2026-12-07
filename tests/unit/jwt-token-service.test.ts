@@ -72,7 +72,7 @@ describe("JwtTokenService", () => {
       const { token } = await service.issue({ userId: "user-1", roleId: "role-1" });
       const payload = payloadOf(token);
 
-      expect(Object.keys(payload).sort()).toEqual(["aud", "exp", "iat", "iss", "jti", "roleId", "sub"]);
+      expect(Object.keys(payload).sort()).toEqual(["aud", "auth_time", "exp", "iat", "iss", "jti", "roleId", "sid", "sub"]);
       expect(payload).toMatchObject({
         sub: "user-1",
         roleId: "role-1",
@@ -116,7 +116,7 @@ describe("JwtTokenService", () => {
   describe("verification", () => {
     it("accepts a valid token and returns its claims", async () => {
       const { token } = await service.issue({ userId: "user-1", roleId: "role-1" });
-      expect(await service.verify(token)).toEqual({ userId: "user-1", roleId: "role-1" });
+      expect(await service.verify(token)).toEqual({ userId: "user-1", roleId: "role-1", issuedAt: expect.any(Number), sessionId: expect.any(String), authenticatedAt: expect.any(Number), expiresAt: expect.any(Number) });
     });
 
     it("rejects an expired token, and accepts it until the last second", async () => {
@@ -191,12 +191,41 @@ describe("JwtTokenService", () => {
       expect(await service.verify(second.token)).not.toBeNull();
     });
 
-    it("stores only the token id and expiry, never the token", async () => {
-      const { token, expiresAt } = await service.issue({ userId: "user-1", roleId: "role-1" });
+    it("stores only the session id and the session's absolute end, never the token (Stage 20)", async () => {
+      const { token } = await service.issue({ userId: "user-1", roleId: "role-1" });
       await service.revoke(token);
 
-      expect([...revoked.records.entries()]).toEqual([[payloadOf(token).jti, expiresAt]]);
+      expect([...revoked.records.entries()]).toEqual([[payloadOf(token).sid, new Date(START.getTime() + 8 * 3600_000)]]);
       expect(JSON.stringify([...revoked.records.entries()])).not.toContain(token);
+    });
+
+    it("Stage 20: a renewed token keeps the session id and sign-in time, gets a new id, and is revoked with its session", async () => {
+      const first = await service.issue({ userId: "user-1", roleId: "role-1" });
+      clock.now = new Date(START.getTime() + 600_000);
+      const claims = (await service.verify(first.token))!;
+      const renewed = (await service.renew(claims))!;
+      expect(renewed).not.toBeNull();
+      expect(payloadOf(renewed.token)).toMatchObject({ sid: payloadOf(first.token).sid, auth_time: payloadOf(first.token).auth_time, iat: secondsFromStart(600), exp: secondsFromStart(600 + 900) });
+      expect(payloadOf(renewed.token).jti).not.toBe(payloadOf(first.token).jti);
+      await service.revoke(first.token);
+      expect(await service.verify(renewed.token)).toBeNull();
+    });
+
+    it("Stage 20: renew() returns null when renewed less than a minute ago, and never extends beyond the absolute limit", async () => {
+      const first = await service.issue({ userId: "user-1", roleId: "role-1" });
+      expect(await service.renew((await service.verify(first.token))!)).toBeNull();
+      const short = new JwtTokenService(() => makeSettings({ accessTokenTtlSeconds: 900, sessionMaxLifetimeSeconds: 1000 }), new InMemoryRevokedTokenRepository(), { now: () => clock.now });
+      const issued = await short.issue({ userId: "user-1", roleId: "role-1" });
+      clock.now = new Date(START.getTime() + 500_000);
+      const renewed = (await short.renew((await short.verify(issued.token))!))!;
+      expect(renewed.expiresAt).toEqual(new Date(START.getTime() + 1_000_000)); // capped at sign-in + 1000 s, not +500 +900
+      clock.now = new Date(START.getTime() + 1_000_000);
+      expect(await short.verify(renewed.token)).toBeNull();
+    });
+
+    it("Stage 20: a token issued before sliding sessions (no sid / auth_time) is still accepted until its own expiry", async () => {
+      const legacy = await craft();
+      expect(await service.verify(legacy)).toMatchObject({ userId: "user-1", sessionId: "jti-crafted", authenticatedAt: secondsFromStart(0) });
     });
 
     it("is idempotent", async () => {

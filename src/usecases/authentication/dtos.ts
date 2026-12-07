@@ -35,6 +35,8 @@ export interface LogoutInput {
 export interface GetCurrentUserInput {
   /** The authenticated user's id, taken from a verified token by the HTTP adapter. */
   userId: string;
+  /** Stage 11: when the presented token was issued (seconds). A token older than the account's last password change is refused. */
+  tokenIssuedAt?: number;
 }
 
 export interface AuthenticateSessionInput {
@@ -51,6 +53,8 @@ export interface UserResponseDto {
   roleName: string;
   status: string;
   createdAt: string;
+  /** Stage 11: present (and true) ONLY while an administrator-set temporary password must be changed. Absent otherwise. */
+  mustChangePassword?: true;
 }
 
 export interface LoginResultDto {
@@ -76,4 +80,10 @@ export function toUserResponse(user: User, role: Role): UserResponseDto {
     status: user.status,
     createdAt: user.createdAt.toISOString(),
   };
+}
+
+/** Stage 20 (sliding session): a renewed session token and its new idle expiry, handed to the HTTP adapter to set as the cookie. */
+export interface RenewedSessionDto {
+  token: string;
+  expiresAt: Date;
 }

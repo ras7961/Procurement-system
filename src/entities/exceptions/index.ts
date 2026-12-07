@@ -13,7 +13,11 @@ export {
 export {
   AuthenticationRequiredException,
   AuthenticationServiceException,
+  IncorrectCurrentPasswordException,
   InvalidCredentialsException,
+  InvalidNewPasswordException,
+  PasswordChangeRequiredException,
+  TooManyLoginAttemptsException,
 } from "./AuthenticationExceptions";
 export { PasswordHashingException } from "./PasswordExceptions";
 export {
@@ -56,3 +60,81 @@ export {
   UserRepositoryException,
 } from "./UserExceptions";
 export * from "./EvaluationExceptions";
+export {
+  AIAnalysisNotFoundException,
+  AIContextExceededException,
+  AIAnalysisRepositoryException,
+  AIModelUnavailableException,
+  AIProcessingException,
+  AIResponseValidationException,
+  AnalysisTimeoutException,
+  InvalidAnalysisInputException,
+} from "./AIExceptions";
+export {
+  AwardNotApprovedException,
+  ContractModifiedException,
+  ContractNotFoundException,
+  ContractOriginInvalidException,
+  type ContractOriginRefusalReason,
+  ContractRepositoryException,
+  DuplicateContractException,
+  InvalidContractDataException,
+  InvalidContractDateException,
+  InvalidContractStatusException,
+  InvalidMilestoneDataException,
+  InvalidMilestoneStatusException,
+  InvalidPerformanceDataException,
+  InvalidPerformanceStatusException,
+  MilestoneNotFoundException,
+  PerformanceRecordNotFoundException,
+  TenderNotAwardedException,
+  UnauthorizedContractOperationException,
+} from "./ContractExceptions";
+export {
+  AwardAuthorityDeniedException,
+  AwardAuthorityModifiedException,
+  AwardAuthorityNotFoundException,
+  AwardAuthorityRepositoryException,
+  DuplicateAwardAuthorityException,
+  InvalidAwardAuthorityDataException,
+  InvalidAwardAuthorityStatusException,
+  type AwardAuthorityDenialReason,
+} from "./AwardAuthorityExceptions";
+export {
+  AwardApprovalIncompleteException,
+  AwardDecisionNotPermittedException,
+  AwardInconsistentException,
+  AwardModifiedException,
+  DuplicateAwardDecisionException,
+  InvalidAwardDecisionException,
+  InvalidAwardStatusException,
+  type AwardDecisionRefusalReason,
+  AwardNotFoundException,
+  AwardPreconditionException,
+  AwardRepositoryException,
+  DuplicateAwardException,
+  InvalidAwardDataException,
+  type AwardPreconditionReason,
+} from "./AwardExceptions";
+export {
+  DuplicateSupplierAffiliationException,
+  InvalidSupplierAffiliationException,
+  SupplierAffiliationRepositoryException,
+} from "./SupplierAffiliationExceptions";
+export {
+  DuplicateReevaluationException,
+  InvalidReevaluationDataException,
+  ReevaluationNotAllowedException,
+  ReevaluationRepositoryException,
+  type ReevaluationRefusalReason,
+} from "./ReevaluationExceptions";
+export { InvalidAuditEventException, InvalidWorkflowEventException, InvalidNotificationException, NotificationNotFoundException, WorkflowEventUnprocessableException } from "./NotificationExceptions";
+export * from "./DocumentExceptions";
+export * from "./ReportingExceptions";
+export {
+  InvalidProcurementRequestException,
+  InvalidRequestStatusException,
+  ProcurementRequestModifiedException,
+  ProcurementRequestNotFoundException,
+  ProcurementRequestRepositoryException,
+} from "./RequestExceptions";

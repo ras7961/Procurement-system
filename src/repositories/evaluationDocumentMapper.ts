@@ -1,5 +1,6 @@
 import type { ComplianceStatus } from "@/entities/Bid";
-import { Evaluation, type EvaluationFinalResult, type EvaluationStatus } from "@/entities/Evaluation";
+import { Evaluation, type CriterionScore, type EvaluationFinalResult, type EvaluationStatus } from "@/entities/Evaluation";
+import type { EvaluationMethod } from "@/entities/EvaluationSetup";
 import { EvaluationRepositoryException } from "@/entities/exceptions";
 import { describeDriverError } from "./mongoErrors";
 import { toDomainDate, toDomainId } from "./userDocumentMapper";
@@ -10,6 +11,7 @@ export interface EvaluationDocument {
   bidId: string;
   tenderId: string;
   evaluatorId: string;
+  methodology: EvaluationMethod;
   technicalScore: number | null;
   financialScore: number | null;
   totalScore: number | null;
@@ -18,6 +20,10 @@ export interface EvaluationDocument {
   evaluationDate: Date;
   evaluationStatus: EvaluationStatus;
   finalResult: EvaluationFinalResult | null;
+  /** Stage 6F. Absent on documents stored before it: those are round 1. */
+  round?: number;
+  /** Stage 10.3A. Absent on documents stored before it: those have no criterion scores. */
+  criterionScores?: CriterionScore[];
 }
 
 export type StoredEvaluationDocument = Omit<EvaluationDocument, "_id" | "evaluationDate"> & { _id: unknown; evaluationDate: Date | string | number };

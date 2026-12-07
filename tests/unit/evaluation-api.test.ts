@@ -50,7 +50,7 @@ async function tenderWithEvaluation(brokerId: string, status: "Published" | "Clo
   const tender = makeTender({ brokerId });
   tender.publish(TENDER_NOW);
   await world.tenders.create(tender);
-  const evaluation = Evaluation.create({ evaluationId: generateId(), bid: makeBid({ tenderId: tender.tenderId }), evaluatorId: "committee-1", now: TENDER_NOW });
+  const evaluation = Evaluation.create({ evaluationId: generateId(), bid: makeBid({ tenderId: tender.tenderId }), evaluatorId: "committee-1", methodology: "LowestEvaluatedPrice", now: TENDER_NOW });
   evaluation.addComments("secret committee remark");
   await world.evaluations.create(evaluation);
   if (status !== "Published") {
@@ -86,17 +86,19 @@ describe("evaluation read endpoints", () => {
     expect(l.raw + g.raw).not.toContain("secret committee remark");
   });
 
-  it("another Broker gets 404; Supplier and Evaluation Committee get 403; anonymous gets 401", async () => {
+  it("another Broker and an unassigned Committee member get 404; a Supplier gets 403; anonymous gets 401", async () => {
     const owner = await loginAs("Procurement Broker");
     const { tenderId, evaluationId } = await tenderWithEvaluation(owner.userId);
     const other = await loginAs("Procurement Broker");
     expect([(await list(other.cookie, `?tenderId=${tenderId}`)).status, (await get(other.cookie, evaluationId)).status]).toEqual([404, 404]);
-    for (const role of ["Supplier", "Evaluation Committee"] as const) {
-      const { cookie } = await loginAs(role);
-      const l = await list(cookie, `?tenderId=${tenderId}`);
-      expect([l.status, (await get(cookie, evaluationId)).status]).toEqual([403, 403]);
-      expect(l.raw).not.toContain("secret committee remark");
-    }
+    const unassigned = await loginAs("Evaluation Committee");
+    const hidden = await list(unassigned.cookie, `?tenderId=${tenderId}`);
+    expect([hidden.status, (await get(unassigned.cookie, evaluationId)).status]).toEqual([404, 404]);
+    expect(hidden.raw).not.toContain("secret committee remark");
+    const supplier = await loginAs("Supplier");
+    const denied = await list(supplier.cookie, `?tenderId=${tenderId}`);
+    expect([denied.status, (await get(supplier.cookie, evaluationId)).status]).toEqual([403, 403]);
+    expect(denied.raw).not.toContain("secret committee remark");
     expect([(await list("", `?tenderId=${tenderId}`)).status, (await get("", evaluationId)).status]).toEqual([401, 401]);
   });
 
@@ -117,15 +119,11 @@ describe("evaluation read endpoints", () => {
     expect(l.body.data).toMatchObject({ limit: 1, skip: 0 });
   });
 
-  it("exposes no write endpoints: scores cannot be set by anyone over HTTP", async () => {
-    const broker = await loginAs("Procurement Broker");
-    const { tenderId } = await tenderWithEvaluation(broker.userId);
-    const listModule = (await import("@/app/api/evaluations/route")) as Record<string, unknown>;
-    const idModule = (await import("@/app/api/evaluations/[id]/route")) as Record<string, unknown>;
-    for (const m of ["POST", "PUT", "PATCH", "DELETE"]) {
-      expect(listModule[m]).toBeUndefined();
-      expect(idModule[m]).toBeUndefined();
+  it("exposes no approval, rejection or award endpoint", async () => {
+    for (const path of ["@/app/api/evaluations/route", "@/app/api/evaluations/[id]/route", "@/app/api/tenders/[id]/evaluation-report/route"]) {
+      const routeModule = (await import(path)) as Record<string, unknown>;
+      expect(routeModule.PUT).toBeUndefined();
+      expect(routeModule.DELETE).toBeUndefined();
     }
-    expect(tenderId).toBeTruthy();
   });
 });

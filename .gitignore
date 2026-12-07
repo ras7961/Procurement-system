@@ -8,6 +8,7 @@ next-env.d.ts
 
 # build / test output
 /build
+/.worker-build/
 /coverage
 *.tsbuildinfo
 
@@ -29,3 +30,11 @@ npm-debug.log*
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# demo-mode settings (Stage 10.2): copy .env.demo.example to .env.local values, never commit real values
+.env.demo
+
+# Playwright output
+/test-results/
+/playwright-report/
+/backups/

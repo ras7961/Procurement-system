@@ -1,6 +1,6 @@
 import type { Collection, Filter } from "mongodb";
 import { normalizeEvaluationQuery, type Evaluation, type EvaluationQueryInput, type EvaluationStatus } from "@/entities/Evaluation";
-import { AppError, DatabaseOperationException, EvaluationNotFoundException, EvaluationRepositoryException } from "@/entities/exceptions";
+import { AppError, DatabaseOperationException, DuplicateEvaluationException, EvaluationNotFoundException, EvaluationRepositoryException } from "@/entities/exceptions";
 import type { MongoDBConnection } from "@/infrastructure/database/MongoDBConnection";
 import type { EvaluationRepositoryInterface, EvaluationWriteCondition } from "@/interfaces/repositories/EvaluationRepositoryInterface";
 import { applyEvaluationStatusChange, assertWritable } from "@/interfaces/repositories/evaluationRepositoryRules";
@@ -10,6 +10,9 @@ import type { MongoRepositoryOptions } from "./MongoUserRepository";
 
 export const EVALUATIONS_COLLECTION = "evaluations";
 export const EVALUATION_BID_INDEX = "bidId_evaluationDate";
+/** Stage 6F: one evaluation per bid, member AND round. It replaces the pre-6F unique index (bidId, evaluatorId), which is dropped on first use. */
+export const EVALUATION_BID_EVALUATOR_INDEX = "bidId_evaluatorId_round_unique";
+export const LEGACY_EVALUATION_BID_EVALUATOR_INDEX = "bidId_evaluatorId_unique";
 export const EVALUATION_TENDER_INDEX = "tenderId_evaluationStatus_evaluationDate";
 export const EVALUATION_EVALUATOR_INDEX = "evaluatorId_evaluationDate";
 
@@ -96,11 +99,12 @@ export class MongoEvaluationRepository implements EvaluationRepositoryInterface 
   async #run<T>(operation: (c: Collection<EvaluationDocument>) => Promise<T>): Promise<T> {
     try {
       const collection = (await this.#connection.getDatabase()).collection<EvaluationDocument>(this.#collectionName);
-      this.#indexes ??= Promise.all([
+      this.#indexes ??= dropLegacyIndex(collection).then(() => Promise.all([
         collection.createIndex({ bidId: 1, evaluationDate: -1 }, { name: EVALUATION_BID_INDEX }),
+        collection.createIndex({ bidId: 1, evaluatorId: 1, round: 1 }, { name: EVALUATION_BID_EVALUATOR_INDEX, unique: true }),
         collection.createIndex({ tenderId: 1, evaluationStatus: 1, evaluationDate: -1 }, { name: EVALUATION_TENDER_INDEX }),
         collection.createIndex({ evaluatorId: 1, evaluationDate: -1 }, { name: EVALUATION_EVALUATOR_INDEX }),
-      ])
+      ]))
         .then(() => undefined)
         .catch((error: unknown) => {
           this.#indexes = null;
@@ -114,8 +118,24 @@ export class MongoEvaluationRepository implements EvaluationRepositoryInterface 
   }
 }
 
+/** Stage 6F index migration: the old (bidId, evaluatorId) unique index would forbid a second-round evaluation. Dropping an index changes no record. */
+async function dropLegacyIndex(collection: Collection<EvaluationDocument>): Promise<void> {
+  try {
+    await collection.dropIndex(LEGACY_EVALUATION_BID_EVALUATOR_INDEX);
+  } catch (error) {
+    const e = error as { code?: unknown; codeName?: unknown };
+    if (e?.code === 27 || e?.code === 26 || e?.codeName === "IndexNotFound" || e?.codeName === "NamespaceNotFound") return; // already migrated, or no collection yet
+    throw error;
+  }
+}
+
 function translate(error: unknown): AppError {
   if (error instanceof AppError) return error;
-  if ((error as { code?: unknown } | null)?.code === 11000) return new EvaluationRepositoryException({ cause: error, details: { reason: "duplicate evaluationId", ...describeDriverError(error) } });
+  if ((error as { code?: unknown } | null)?.code === 11000) {
+    // A clash on _id is a caller bug; a clash on the (bidId, evaluatorId) index is a second evaluation of the same bid by the same member.
+    const keyPattern = (error as { keyPattern?: Record<string, unknown> }).keyPattern;
+    if (keyPattern && !("_id" in keyPattern)) return new DuplicateEvaluationException({ cause: error });
+    return new EvaluationRepositoryException({ cause: error, details: { reason: "duplicate evaluationId", ...describeDriverError(error) } });
+  }
   return new DatabaseOperationException({ cause: error, details: describeDriverError(error) });
 }

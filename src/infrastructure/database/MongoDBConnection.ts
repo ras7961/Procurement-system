@@ -1,4 +1,4 @@
-import { MongoClient, type Db } from "mongodb";
+import { MongoClient, type ClientSession, type Db } from "mongodb";
 import {
   DatabaseConfigurationException,
   DatabaseConnectionException,
@@ -25,6 +25,7 @@ import type { DatabaseStatus } from "@/shared/types/health";
 export class MongoDBConnection {
   private client: MongoClient | null = null;
   private pending: Promise<MongoClient> | null = null;
+  private transactions: Promise<boolean> | null = null;
 
   constructor(
     private readonly configuration: EnvironmentConfiguration,
@@ -40,6 +41,38 @@ export class MongoDBConnection {
   async getDatabase(): Promise<Db> {
     const client = await this.ensureClient();
     return client.db(this.settings().MONGODB_DB_NAME);
+  }
+
+  /**
+   * Whether the deployment can run multi-document transactions: only a replica set member or a sharded cluster (mongos) can. A
+   * standalone mongod cannot. Asked once (the `hello` command) and remembered; if it cannot be determined the answer is false, so
+   * callers fall back to their documented non-transactional strategy instead of failing.
+   */
+  supportsTransactions(): Promise<boolean> {
+    this.transactions ??= (async () => {
+      try {
+        const hello = (await (await this.getDatabase()).command({ hello: 1 })) as { setName?: string; msg?: string };
+        return typeof hello.setName === "string" || hello.msg === "isdbgrid";
+      } catch {
+        return false;
+      }
+    })();
+    return this.transactions;
+  }
+
+  /**
+   * Runs `work` in one transaction (the driver retries it on transient errors, so `work` must only touch the database through the
+   * session it is given). Everything commits together or nothing does. Only call it when supportsTransactions() is true.
+   */
+  async withTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const client = await this.ensureClient();
+    return client.withSession(async (session) => {
+      let result: T | undefined;
+      await session.withTransaction(async () => {
+        result = await work(session);
+      });
+      return result as T;
+    });
   }
 
   /** Reports connectivity without throwing. Used by the health check. */

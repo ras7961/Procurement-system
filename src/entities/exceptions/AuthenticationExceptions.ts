@@ -41,3 +41,34 @@ export class AuthenticationServiceException extends AppError {
     );
   }
 }
+
+/** Stage 11: too many failed sign-in attempts for an email. The same answer for known and unknown emails. */
+export class TooManyLoginAttemptsException extends AppError {
+  readonly retryAfterSeconds: number;
+  constructor(retryAfterSeconds: number, options?: AppErrorOptions) {
+    const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+    super("TooManyLoginAttemptsException", `Too many failed sign-in attempts. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`, "TOO_MANY_LOGIN_ATTEMPTS", 429, options);
+    this.retryAfterSeconds = Math.max(1, Math.ceil(retryAfterSeconds));
+  }
+}
+
+/** Stage 11: the account has a temporary password (set by an administrator) and must choose a new one before doing anything else. */
+export class PasswordChangeRequiredException extends AppError {
+  constructor(options?: AppErrorOptions) {
+    super("PasswordChangeRequiredException", "You must change your temporary password before continuing.", "PASSWORD_CHANGE_REQUIRED", 403, options);
+  }
+}
+
+/** Stage 11: the current password given when changing a password is wrong. */
+export class IncorrectCurrentPasswordException extends AppError {
+  constructor(options?: AppErrorOptions) {
+    super("IncorrectCurrentPasswordException", "The current password is incorrect.", "CURRENT_PASSWORD_INCORRECT", 400, options);
+  }
+}
+
+/** Stage 11: the new password is not acceptable (policy, or the same as the current one). */
+export class InvalidNewPasswordException extends AppError {
+  constructor(issues: string[], options?: AppErrorOptions) {
+    super("InvalidNewPasswordException", `The new password is not acceptable: ${issues.join("; ")}.`, "INVALID_NEW_PASSWORD", 400, { ...options, details: { issues } });
+  }
+}

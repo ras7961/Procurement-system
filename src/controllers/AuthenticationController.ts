@@ -1,8 +1,9 @@
+import type { ChangePasswordUseCase } from "@/usecases/authentication/ChangePasswordUseCase";
 import type { LoginUseCase } from "@/usecases/authentication/LoginUseCase";
 import type { LogoutUseCase } from "@/usecases/authentication/LogoutUseCase";
 import type { RegisterSupplierUseCase } from "@/usecases/authentication/RegisterSupplierUseCase";
 import { errorResponse, successResponse, type ErrorLogger } from "./apiResponse";
-import { parseLoginRequest, parseRegisterRequest } from "./authenticationRequests";
+import { parseChangePasswordRequest, parseLoginRequest, parseRegisterRequest } from "./authenticationRequests";
 import { assertTrustedOrigin, readJsonObject } from "./requestSecurity";
 import type { SessionAuthenticator } from "./SessionAuthenticator";
 import { buildClearedSessionCookie, buildSessionCookie, type SessionCookieSettings } from "./sessionCookie";
@@ -40,6 +41,8 @@ export class AuthenticationController {
     private readonly logoutUseCase: LogoutUseCase,
     private readonly sessions: SessionAuthenticator,
     private readonly options: AuthenticationControllerOptions,
+    /** Stage 11. Optional so existing wiring keeps working; POST /api/auth/password needs it. */
+    private readonly changePasswordUseCase?: ChangePasswordUseCase,
   ) {
     this.#now = options.now ?? (() => new Date());
   }
@@ -91,10 +94,29 @@ export class AuthenticationController {
     }
   }
 
+  /**
+   * POST /api/auth/password (Stage 11): the signed-in user changes their own password. Works even while a temporary password is pending.
+   * On success the old sessions end and a fresh session cookie is issued for this browser.
+   */
+  async changePassword(request: Request): Promise<Response> {
+    try {
+      assertTrustedOrigin(request, this.options.allowedOrigin());
+      const caller = await this.sessions.authenticate(request, { allowPasswordChangeRequired: true });
+      if (!this.changePasswordUseCase) throw new Error("password change is not configured");
+      const input = parseChangePasswordRequest(await readJsonObject(request));
+      const result = await this.changePasswordUseCase.execute({ userId: caller.userId, ...input });
+      const cookie = buildSessionCookie(this.options.cookie, result.token, new Date(result.expiresAt), this.#now());
+      return successResponse(200, { user: result.user, expiresAt: result.expiresAt }, "Password changed. Your other sessions have been signed out.", [cookie]);
+    } catch (error) {
+      return errorResponse(error, this.options.logger, "changePassword");
+    }
+  }
+
   /** GET /api/auth/me. Current account data, read from the database; the role in the token is not used. */
   async getCurrentUser(request: Request): Promise<Response> {
     try {
-      const user = await this.sessions.authenticate(request);
+      // allowPasswordChangeRequired: the shell must be able to learn that a password change is pending (user.mustChangePassword).
+      const user = await this.sessions.authenticate(request, { allowPasswordChangeRequired: true });
       return successResponse(200, { user }, "Current user retrieved.");
     } catch (error) {
       return errorResponse(error, this.options.logger, "me");

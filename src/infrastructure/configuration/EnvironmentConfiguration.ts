@@ -20,7 +20,15 @@ export type AppEnvironment = "development" | "test" | "production";
 export const JWT_SECRET_MIN_LENGTH = 32;
 export const JWT_TTL_MIN_SECONDS = 60;
 export const JWT_TTL_MAX_SECONDS = 3600;
-export const JWT_TTL_DEFAULT_SECONDS = 900;
+export const JWT_TTL_DEFAULT_SECONDS = 3600;
+/** Stage 20: the absolute session lifetime. The idle timeout above is renewed by activity; this one never is. */
+export const SESSION_MAX_LIFETIME_DEFAULT_SECONDS = 8 * 60 * 60;
+
+/** AI decision support (llama.cpp `llama-server`). See LLAMA_* and AI_* in the README. No API key is needed or stored: llama-server runs locally. */
+export const AI_TIMEOUT_DEFAULT_MS = 60000;
+export const AI_MAX_OUTPUT_TOKENS_DEFAULT = 2048;
+/** Stage 22: timeout of the short llama-server probes (/health, /props, /slots, /tokenize). Much shorter than the analysis timeout. */
+export const AI_HEALTH_TIMEOUT_DEFAULT_MS = 2000;
 
 /** The application's own origin, used to reject cross-site requests (CSRF). See APP_ORIGIN in .env.example. */
 export const DEFAULT_APP_ORIGIN = "http://localhost:3000";
@@ -59,16 +67,41 @@ const configurationSchema = z
       .string()
       .refine(isHttpOrigin, "must be an origin such as https://procurement.example.org (no path, no trailing slash)")
       .optional(),
+    // Stage 6E: the user ids allowed to assign/revoke award approval authority (comma-separated). Optional: unset or invalid means CLOSED. See getAwardAuthorityAdministratorIds().
+    AWARD_AUTHORITY_ADMIN_USER_IDS: z.string().optional(),
+    // AI decision support (llama.cpp llama-server). All optional: without LLAMA_SERVER_URL (or with AI_ENABLED=false) the AI assistant reports "unavailable" and the rest of the system works.
+    LLAMA_SERVER_URL: z
+      .string()
+      .refine(isHttpOrigin, "must be an origin such as http://localhost:8080 (no path, no trailing slash)")
+      .optional(),
+    LLAMA_MODEL_NAME: z.string().trim().min(1, "must not be empty").max(100, "must be at most 100 characters").optional(),
+    LLAMA_SERVER_TIMEOUT_MS: z.coerce.number().int("must be a whole number of milliseconds").min(1000, "must be at least 1000").max(300000, "must be at most 300000").default(AI_TIMEOUT_DEFAULT_MS),
+    AI_ENABLED: z.enum(["true", "false"], { message: "must be true or false" }).default("true"),
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int("must be a whole number").min(256, "must be at least 256").max(8192, "must be at most 8192").default(AI_MAX_OUTPUT_TOKENS_DEFAULT),
+    // Stage 22: short timeout for the llama-server probes behind /api/health and the context discovery.
+    AI_HEALTH_TIMEOUT_MS: z.coerce.number().int("must be a whole number of milliseconds").min(200, "must be at least 200").max(10000, "must be at most 10000").default(AI_HEALTH_TIMEOUT_DEFAULT_MS),
+    // Stage 22 (optional): the context, in tokens, ONE request may use. Caps what /props reports, and is the fallback when /props cannot be read. Unset: only /props is used.
+    LLAMA_CONTEXT_TOKENS: z.coerce.number().int("must be a whole number of tokens").min(512, "must be at least 512").max(2097152, "must be at most 2097152").optional(),
     JWT_ISSUER: z.string().min(1, "must not be empty").default("procurement-system"),
     JWT_AUDIENCE: z.string().min(1, "must not be empty").default("procurement-system-api"),
     JWT_ACCESS_TOKEN_TTL_SECONDS: z.coerce
       .number()
       .int("must be a whole number of seconds")
       .min(JWT_TTL_MIN_SECONDS, `must be at least ${JWT_TTL_MIN_SECONDS} seconds`)
-      .max(JWT_TTL_MAX_SECONDS, `must be at most ${JWT_TTL_MAX_SECONDS} seconds (access tokens are short-lived)`)
+      .max(JWT_TTL_MAX_SECONDS, `must be at most ${JWT_TTL_MAX_SECONDS} seconds (the idle timeout)`)
       .default(JWT_TTL_DEFAULT_SECONDS),
+    // Stage 20: absolute limit from sign-in, never extended by activity. Capped at the 8-hour policy.
+    JWT_SESSION_MAX_LIFETIME_SECONDS: z.coerce
+      .number()
+      .int("must be a whole number of seconds")
+      .min(JWT_TTL_MIN_SECONDS, `must be at least ${JWT_TTL_MIN_SECONDS} seconds`)
+      .max(SESSION_MAX_LIFETIME_DEFAULT_SECONDS, `must be at most ${SESSION_MAX_LIFETIME_DEFAULT_SECONDS} seconds (8 hours)`)
+      .default(SESSION_MAX_LIFETIME_DEFAULT_SECONDS),
   })
   .superRefine((configuration, context) => {
+    if (configuration.JWT_ACCESS_TOKEN_TTL_SECONDS > configuration.JWT_SESSION_MAX_LIFETIME_SECONDS) {
+      context.addIssue({ code: "custom", path: ["JWT_SESSION_MAX_LIFETIME_SECONDS"], message: "must not be shorter than JWT_ACCESS_TOKEN_TTL_SECONDS (the idle timeout)" });
+    }
     if (configuration.NODE_ENV !== "production") return;
     if (configuration.APP_ORIGIN === undefined) {
       context.addIssue({ code: "custom", path: ["APP_ORIGIN"], message: "is required in production" });
@@ -90,9 +123,29 @@ export interface JwtSettings {
   readonly secret: string;
   readonly issuer: string;
   readonly audience: string;
+  /** The idle timeout: renewed by activity (Stage 20). Named "access token TTL" since Stage 1. */
   readonly accessTokenTtlSeconds: number;
+  /** Stage 20: the absolute session lifetime from sign-in; never extended. Optional so older settings objects keep working (default 8 h). */
+  readonly sessionMaxLifetimeSeconds?: number;
   /** "ephemeral" means JWT_SECRET was not set (development/test only): tokens stop working on restart. */
   readonly secretSource: "environment" | "ephemeral";
+}
+
+/** ODD AIModelConfiguration (getModelProvider, getModelName, getModelEndpoint, getGenerationSettings), combined here. */
+export interface AISettings {
+  readonly provider: "llama.cpp";
+  /** false when AI_ENABLED=false: the AI assistant is then "unavailable" whatever else is configured. */
+  readonly enabled: boolean;
+  /** The llama-server origin. null when LLAMA_SERVER_URL is not set: the AI assistant is then "unavailable" (nothing is assumed). */
+  readonly baseUrl: string | null;
+  /** Optional label for records and the screen only (llama-server serves whichever model it was started with). */
+  readonly modelName: string | null;
+  readonly timeoutMs: number;
+  readonly maxOutputTokens: number;
+  /** Stage 22: timeout of the short probes (health, /props). */
+  readonly probeTimeoutMs: number;
+  /** Stage 22: operator-declared per-request context (tokens), or null. A cap on what /props reports and the fallback when /props is unavailable. */
+  readonly contextTokens: number | null;
 }
 
 type EnvironmentSource = Readonly<Record<string, string | undefined>>;
@@ -139,6 +192,7 @@ export class EnvironmentConfiguration {
       issuer: configuration.JWT_ISSUER,
       audience: configuration.JWT_AUDIENCE,
       accessTokenTtlSeconds: configuration.JWT_ACCESS_TOKEN_TTL_SECONDS,
+      sessionMaxLifetimeSeconds: configuration.JWT_SESSION_MAX_LIFETIME_SECONDS,
       secretSource,
     };
     return Object.defineProperty(settings, "secret", { value: secret, enumerable: false }) as JwtSettings;
@@ -151,6 +205,30 @@ export class EnvironmentConfiguration {
    */
   getAppOrigin(): string {
     return this.loadConfiguration().APP_ORIGIN ?? DEFAULT_APP_ORIGIN;
+  }
+
+  /**
+   * Stage 6E: the explicit allow-list of user ids who may assign and revoke award approval authority (AWARD_AUTHORITY_ADMIN_USER_IDS,
+   * comma-separated). FAILS CLOSED: unset, empty, malformed (any entry that is not a plain id) or an unreadable configuration all
+   * give an EMPTY list, which means nobody. It never throws, and a role never counts: only named users do.
+   */
+  getAwardAuthorityAdministratorIds(): readonly string[] {
+    let raw: string | undefined;
+    try {
+      raw = this.loadConfiguration().AWARD_AUTHORITY_ADMIN_USER_IDS;
+    } catch {
+      return [];
+    }
+    if (raw === undefined || raw.trim() === "") return [];
+    const ids = raw.split(",").map((part) => part.trim());
+    if (ids.length > 20 || !ids.every((id) => /^[A-Za-z0-9._:-]{1,100}$/.test(id))) return [];
+    return [...new Set(ids)];
+  }
+
+  /** The AI provider settings. Throws InvalidConfigurationException when the configuration is invalid. */
+  getAISettings(): AISettings {
+    const c = this.loadConfiguration();
+    return { provider: "llama.cpp", enabled: c.AI_ENABLED === "true", baseUrl: c.LLAMA_SERVER_URL ?? null, modelName: c.LLAMA_MODEL_NAME ?? null, timeoutMs: c.LLAMA_SERVER_TIMEOUT_MS, maxOutputTokens: c.AI_MAX_OUTPUT_TOKENS, probeTimeoutMs: c.AI_HEALTH_TIMEOUT_MS, contextTokens: c.LLAMA_CONTEXT_TOKENS ?? null };
   }
 
   /** Returns a raw value, or undefined when it is not set. */

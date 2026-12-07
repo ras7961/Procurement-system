@@ -328,6 +328,18 @@ describe("LoginUseCase", () => {
     expect(world.tokens.issued.get(result.token)).toEqual({ userId: user.userId, roleId: user.roleId });
   });
 
+  it("tells the account owner about each successful sign-in, and about nothing else", async () => {
+    const seen: Array<{ type: string; entityId: string; actorUserId?: string | null; discriminator?: string }> = [];
+    const recording = new LoginUseCase(world.users, world.roles, world.passwords, world.tokens, undefined, undefined, { async record(e) { seen.push(e as never); return "recorded"; } });
+    const user = await storeUser(world, "Supplier", "Active", "own@example.com");
+    await recording.execute({ email: "own@example.com", password: GOOD_PASSWORD });
+    await recording.execute({ email: "own@example.com", password: GOOD_PASSWORD });
+    await expect(recording.execute({ email: "own@example.com", password: "wrong-password-1" })).rejects.toBeDefined();
+    expect(seen.map((e) => [e.type, e.entityId, e.actorUserId])).toEqual([["account.login", user.userId, user.userId], ["account.login", user.userId, user.userId]]);
+    expect(seen[0]!.discriminator).not.toBe(seen[1]!.discriminator); // every sign-in is its own notification
+    expect(JSON.stringify(seen)).not.toContain(GOOD_PASSWORD);
+  });
+
   it("never returns the password hash", async () => {
     await storeUser(world, "Supplier", "Active", "s@example.com");
     const result = await login.execute({ email: "s@example.com", password: GOOD_PASSWORD });

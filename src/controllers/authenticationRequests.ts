@@ -45,6 +45,18 @@ const loginSchema = z
   })
   .strict();
 
+/** Change own password. The NEW password's length is checked here too; the use case applies the same policy again. */
+const changePasswordSchema = z
+  .object({
+    currentPassword: text.min(1, "is required").max(PASSWORD_MAX_LENGTH, `must be at most ${PASSWORD_MAX_LENGTH} characters`),
+    newPassword: text.min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWORD_MIN_LENGTH} characters`).max(PASSWORD_MAX_LENGTH, `must be at most ${PASSWORD_MAX_LENGTH} characters`),
+  })
+  .strict();
+
+export function parseChangePasswordRequest(body: Record<string, unknown>): { currentPassword: string; newPassword: string } {
+  return parse(changePasswordSchema, body);
+}
+
 export function parseRegisterRequest(body: Record<string, unknown>): RegisterSupplierInput {
   return parse(registerSchema, body);
 }

@@ -7,7 +7,7 @@ import type { Evaluation, EvaluationQueryInput, EvaluationStatus } from "@/entit
  *
  * Contract (tests/support/evaluationRepositoryContract.ts checks every implementation): findById returns null when nothing matches.
  * Lists are newest evaluationDate first (ties by evaluationId), at most 100 unless `limit` (1 to 500) says otherwise, `skip` pages;
- * bad paging throws InvalidEvaluationScoreException. create() with an existing evaluationId throws EvaluationRepositoryException.
+ * bad paging throws InvalidEvaluationScoreException. create() with an existing evaluationId throws EvaluationRepositoryException; a second evaluation of the same bid by the same evaluator throws DuplicateEvaluationException (unique (bidId, evaluatorId) index, safe under concurrent requests).
  * update() and updateStatus() throw EvaluationNotFoundException for an unknown id. A Completed or Approved evaluation is never
  * changed (EvaluationAlreadyCompletedException). With `expectedStatus`, a write applies only if the stored status matches, so two
  * competing requests cannot both succeed (the loser gets EvaluationRepositoryException). updateStatus() only moves

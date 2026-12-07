@@ -1,5 +1,5 @@
 import type { SystemHealthProbe } from "@/interfaces/services/SystemHealthProbe";
-import type { DatabaseStatus, HealthReport } from "@/shared/types/health";
+import type { AIStatus, DatabaseStatus, HealthReport } from "@/shared/types/health";
 
 /**
  * Stage 0 diagnostic use case: is the application running, is its configuration
@@ -27,12 +27,20 @@ export class CheckSystemHealthUseCase {
       }
     }
 
+    // Stage 22: the AI is reported separately. It is checked even when the database is down, and never changes the overall status.
+    let ai: AIStatus;
+    try {
+      ai = await this.probe.checkAi();
+    } catch {
+      ai = { status: "unavailable" };
+    }
+
     const healthy = configuration.valid && database.status === "up";
     return {
       status: healthy ? "healthy" : "unhealthy",
       timestamp: this.now().toISOString(),
       environment: this.probe.getEnvironment(),
-      checks: { application: "up", configuration, database },
+      checks: { application: "up", configuration, database, ai },
     };
   }
 }

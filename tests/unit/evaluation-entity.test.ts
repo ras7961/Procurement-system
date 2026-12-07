@@ -8,7 +8,8 @@ import {
 } from "@/entities/exceptions";
 import { makeBid, TENDER_NOW } from "../support/fixtures";
 
-const create = (bid = makeBid()) => Evaluation.create({ evaluationId: "ev-1", bid, evaluatorId: "u-1", now: TENDER_NOW });
+const create = (bid = makeBid(), methodology: "LowestEvaluatedPrice" | "WeightedTechnicalFinancial" = "WeightedTechnicalFinancial") =>
+  Evaluation.create({ evaluationId: "ev-1", bid, evaluatorId: "u-1", methodology, now: TENDER_NOW });
 
 describe("Evaluation entity", () => {
   it("starts Pending with no scores, no total and no final result; tender comes from the bid", () => {
@@ -34,7 +35,7 @@ describe("Evaluation entity", () => {
     expect(e).toMatchObject({ technicalScore: 0, financialScore: 55.5, complianceResult: "NonCompliant", comments: "notes", totalScore: null });
   });
 
-  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, "5" as unknown as number])("rejects the score %s", (bad) => {
+  it.each([-1, 100.5, Number.NaN, Number.POSITIVE_INFINITY, "5" as unknown as number])("rejects the score %s", (bad) => {
     const e = create();
     expect(() => e.assessTechnicalProposal(bad)).toThrow(InvalidEvaluationScoreException);
     expect(() => e.assessFinancialProposal(bad)).toThrow(InvalidEvaluationScoreException);
@@ -53,12 +54,30 @@ describe("Evaluation entity", () => {
     expect(() => e.complete()).toThrow(IncompleteEvaluationException);
     e.assessFinancialProposal(20);
     e.checkCompliance("Compliant");
+    expect(() => e.complete()).toThrow(IncompleteEvaluationException); // weighted: total not calculated yet
+    e.calculateTotalScore(70, 30);
     e.complete();
     expect(e.evaluationStatus).toBe("Completed");
     expect(() => e.assessTechnicalProposal(1)).toThrow(EvaluationAlreadyCompletedException);
     expect(() => e.addComments("late")).toThrow(EvaluationAlreadyCompletedException);
     expect(() => e.complete()).toThrow(EvaluationAlreadyCompletedException);
     expect(e.technicalScore).toBe(10);
+  });
+
+  it("calculates the weighted total only for the weighted methodology; goods/works need no financial score or total", () => {
+    const w = create();
+    expect(() => w.calculateTotalScore(70, 30)).toThrow(IncompleteEvaluationException);
+    w.assessTechnicalProposal(80);
+    w.assessFinancialProposal(50);
+    w.calculateTotalScore(60, 40);
+    expect(w.totalScore).toBe(68);
+
+    const g = create(makeBid(), "LowestEvaluatedPrice");
+    expect(() => g.calculateTotalScore(70, 30)).toThrow(InvalidEvaluationScoreException);
+    g.assessTechnicalProposal(65);
+    g.checkCompliance("Compliant");
+    g.complete();
+    expect(g).toMatchObject({ evaluationStatus: "Completed", financialScore: null, totalScore: null });
   });
 
   it("restore validates stored data", () => {

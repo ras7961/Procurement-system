@@ -33,8 +33,8 @@ import {
  *
  * Status rules (ODD statuses; the transitions are a documented assumption, see TENDER_STATUS_TRANSITIONS):
  *   Draft -> Published | Cancelled;  Published -> Closed | Cancelled;  Closed -> Awarded;  Awarded and Cancelled are final.
- *   Nothing here awards a tender: awarding is a human decision whose role and permission are still undecided, so
- *   no operation performs Closed -> Awarded yet. The AI never changes a tender.
+ *   Nothing in this entity awards a tender. Since Stage 6C the ONLY code that sets Closed -> Awarded is
+ *   AwardDecisionRepositoryInterface.record() for an Approved human award decision (guarded by tests). The AI never changes a tender.
  *
  * Open points (not decided by the documents):
  *   - Evaluation Committee assignment: the ODD Tender has no committee attribute and no document defines how

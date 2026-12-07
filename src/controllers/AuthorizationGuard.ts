@@ -32,6 +32,11 @@ export class AuthorizationGuard {
     return this.authorization.execute({ userId: caller.userId, permission });
   }
 
+  /** Authentication only (a valid session, Active account). Used by award decisions: their authority comes from a Stage 6A assignment, not a role permission. */
+  async requireAuthenticated(request: Request): Promise<{ userId: string }> {
+    return this.sessions.authenticate(request);
+  }
+
   /**
    * For endpoints that two kinds of caller use under different permissions (for example staff with "supplier:manage" and
    * a Supplier with "supplier:update_own"). The session is authenticated once, then each permission is tried in order;

@@ -1,4 +1,4 @@
-import { AppError, RoleNotFoundException } from "@/entities/exceptions";
+import { AppError, DatabaseOperationException, RoleNotFoundException } from "@/entities/exceptions";
 
 /**
  * The JSON shape every authentication endpoint returns, and the one place that turns errors into
@@ -80,12 +80,31 @@ export function errorResponse(
   // A missing Supplier role is a server data problem, not something the client did wrong.
   const isClientError = error instanceof AppError && error.httpStatus < 500 && !(error instanceof RoleNotFoundException);
   if (isClientError) {
-    return failureResponse(error.httpStatus, error.code, error.message, setCookies);
+    const response = failureResponse(error.httpStatus, error.code, error.message, setCookies);
+    // Stage 11: a lockout (429) tells the client when it may try again.
+    const retryAfter = (error as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+    if (typeof retryAfter === "number" && Number.isFinite(retryAfter)) response.headers.set("Retry-After", String(Math.max(1, Math.ceil(retryAfter))));
+    return response;
   }
 
-  logger?.logError("Authentication request failed", error, { operation });
+  logger?.logError("Request failed", error, { operation });
+  // AI provider failures (502/503/504, codes starting "AI_") have fixed, safe messages and tell the client the assistant is the problem,
+  // not the whole service. Their cause stays in the server log above.
+  if (error instanceof AppError && error.code.startsWith("AI_") && [502, 503, 504].includes(error.httpStatus)) {
+    return failureResponse(error.httpStatus, error.code, error.message, setCookies);
+  }
+  // Stage 26: a database that is down or unreachable is "temporarily unavailable" (503, retry later), not an unexpected server error (500).
+  if (error instanceof DatabaseOperationException && isConnectivityError(error.details?.driverError)) {
+    return failureResponse(503, "SERVICE_UNAVAILABLE", "The service is temporarily unavailable.", setCookies);
+  }
   if (error instanceof AppError && error.httpStatus === 503) {
     return failureResponse(503, "SERVICE_UNAVAILABLE", "The service is temporarily unavailable.", setCookies);
   }
   return failureResponse(500, "INTERNAL_ERROR", "An unexpected error occurred.", setCookies);
+}
+
+/** Driver error class names (kept by describeDriverError) that mean "cannot reach the database" rather than "the operation was wrong". */
+const CONNECTIVITY_ERRORS = new Set(["MongoServerSelectionError", "MongoNetworkError", "MongoNetworkTimeoutError", "MongoNotConnectedError", "MongoTopologyClosedError", "MongoPoolClearedError", "PoolClearedError"]);
+function isConnectivityError(name: unknown): boolean {
+  return typeof name === "string" && CONNECTIVITY_ERRORS.has(name);
 }

@@ -1,4 +1,5 @@
-import { Bid, normalizeBidQuery } from "@/entities/Bid";
+import { noWorkflowEvents, type WorkflowEventRecorderInterface } from "@/interfaces/services/WorkflowEventRecorderInterface";
+import { BID_STATUSES, Bid, normalizeBidQuery } from "@/entities/Bid";
 import {
   BidNotFoundException,
   BidSubmissionException,
@@ -12,6 +13,7 @@ import {
 } from "@/entities/exceptions";
 import type { Permission } from "@/entities/RolePermissionMatrix";
 import type { Tender } from "@/entities/Tender";
+import type { CommitteeAssignmentRepositoryInterface } from "@/interfaces/repositories/CommitteeAssignmentRepositoryInterface";
 import type { BidRepositoryInterface } from "@/interfaces/repositories/BidRepositoryInterface";
 import type { SupplierRepositoryInterface } from "@/interfaces/repositories/SupplierRepositoryInterface";
 import type { TenderRepositoryInterface } from "@/interfaces/repositories/TenderRepositoryInterface";
@@ -50,7 +52,7 @@ type Operation = keyof typeof BID_OPERATION_PERMISSIONS;
 interface Caller {
   userId: string;
   /** "supplier": a Supplier acting on their own bids (bid:submit). "staff": Administrator or Procurement Broker (bid:read). */
-  kind: "supplier" | "staff";
+  kind: "supplier" | "staff" | "committee";
   roleName: string;
 }
 
@@ -114,6 +116,14 @@ export class BidSubmissionUseCase {
     private readonly suppliers: SupplierRepositoryInterface,
     private readonly clock: () => Date = () => new Date(),
     private readonly newId: () => string = generateId,
+    /**
+     * Stage 3 (approved committee decision): when given, an Evaluation Committee member who is an ACTIVE, conflict-free assigned
+     * member of a tender may read that tender's bids once it is Closed or Awarded (never Withdrawn ones). Without it, or without a
+     * qualifying assignment, the Committee is denied (fail closed).
+     */
+    private readonly committee?: CommitteeAssignmentRepositoryInterface,
+    /** Stage 7: told AFTER the bid write committed. Never throws, never changes the result. */
+    private readonly events: WorkflowEventRecorderInterface = noWorkflowEvents,
   ) {}
 
   /** ODD createBid() + submit() + validateSubmission(). The bid is stored as Submitted. */
@@ -141,7 +151,9 @@ export class BidSubmissionUseCase {
 
     if (await this.bids.existsBySupplierAndTender(supplierId, tenderId)) throw new DuplicateBidException();
     // The unique index turns a race that slips past the check above into the same DuplicateBidException.
-    return toBidDto(await this.bids.create(bid));
+    const stored = await this.bids.create(bid);
+    await this.events.record({ type: "bid.submitted", entityType: "bid", entityId: stored.bidId, references: { bidId: stored.bidId, tenderId: stored.tenderId }, actorUserId: caller.userId, occurredAt: now });
+    return toBidDto(stored);
   }
 
   /** ODD updateBid(). Own bid, Submitted, tender open for bids. */
@@ -174,7 +186,9 @@ export class BidSubmissionUseCase {
     draft.withdraw(); // refuses a bid that is not Submitted
     await this.assertTenderAcceptsChanges(current.tenderId, now, "withdraw bid");
 
-    return toBidDto(await this.bids.updateStatus(current.bidId, "Withdrawn", { expectedStatus: "Submitted" }));
+    const withdrawn = await this.bids.updateStatus(current.bidId, "Withdrawn", { expectedStatus: "Submitted" });
+    await this.events.record({ type: "bid.withdrawn", entityType: "bid", entityId: withdrawn.bidId, references: { bidId: withdrawn.bidId, tenderId: withdrawn.tenderId }, actorUserId: caller.userId, occurredAt: now });
+    return toBidDto(withdrawn);
   }
 
   /** ODD getBidDetails() / BidController.getBid. Subject to the visibility rules of decision 5. */
@@ -190,6 +204,12 @@ export class BidSubmissionUseCase {
 
     // Staff: out of scope looks exactly like "does not exist". Scope first, then sealing, so a foreign bid reveals nothing.
     const tender = await this.tenders.findById(bid.tenderId);
+    if (caller.kind === "committee") {
+      if (tender === null || !(await this.isCountedMember(caller.userId, tender.tenderId))) throw new UnauthorizedAccessException();
+      if (!bid.isEligibleForEvaluation()) throw new BidNotFoundException(); // a committee never sees withdrawn bids
+      assertUnsealed(tender, "read bid");
+      return toBidDto(bid);
+    }
     if (tender === null || !staffMayReadTender(caller, tender)) throw new BidNotFoundException();
     assertUnsealed(tender, "read bid");
     return toBidDto(bid);
@@ -217,6 +237,15 @@ export class BidSubmissionUseCase {
     const query = normalizeBidQuery({ status: input.status, limit: input.limit, skip: input.skip });
 
     const tender = await this.tenders.findById(tenderId);
+    if (caller.kind === "committee") {
+      if (tender === null || !(await this.isCountedMember(caller.userId, tender.tenderId))) throw new UnauthorizedAccessException();
+      assertUnsealed(tender, "list bids");
+      const wanted = query.statuses ?? BID_STATUSES;
+      const statuses = wanted.filter((status) => status !== "Withdrawn");
+      if (statuses.length === 0) return { bids: [], limit: query.limit, skip: query.skip };
+      const found = await this.bids.findByTenderId(tenderId, { status: statuses, limit: query.limit, skip: query.skip });
+      return { bids: found.map(toBidDto), limit: query.limit, skip: query.skip };
+    }
     if (tender === null || !staffMayReadTender(caller, tender)) throw new TenderNotFoundException();
     assertUnsealed(tender, "list bids");
 
@@ -248,7 +277,14 @@ export class BidSubmissionUseCase {
     if (granted.permission === "bid:read" && (roleName === "Administrator" || roleName === "Procurement Broker")) {
       return { userId, roleName, kind: "staff" };
     }
-    throw new UnauthorizedAccessException(); // any other role (Evaluation Committee included): fail closed
+    if (granted.permission === "bid:read" && roleName === "Evaluation Committee" && this.committee !== undefined) return { userId, roleName, kind: "committee" };
+    throw new UnauthorizedAccessException(); // any other role (the Committee without an assignment model included): fail closed
+  }
+
+  /** True when the user has an Active assignment on the tender and has declared no conflict of interest. */
+  private async isCountedMember(userId: string, tenderId: string): Promise<boolean> {
+    if (this.committee === undefined) return false;
+    return (await this.committee.findByTenderAndEvaluator(tenderId, userId))?.isCounted === true;
   }
 
   /** The supplier profile id of the authenticated Supplier. Never read from the client. */

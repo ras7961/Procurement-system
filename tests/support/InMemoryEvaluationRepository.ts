@@ -1,5 +1,5 @@
 import { normalizeEvaluationQuery, type Evaluation, type EvaluationQueryInput, type EvaluationStatus } from "@/entities/Evaluation";
-import { EvaluationNotFoundException, EvaluationRepositoryException } from "@/entities/exceptions";
+import { DuplicateEvaluationException, EvaluationNotFoundException, EvaluationRepositoryException } from "@/entities/exceptions";
 import type { EvaluationRepositoryInterface, EvaluationWriteCondition } from "@/interfaces/repositories/EvaluationRepositoryInterface";
 import { applyEvaluationStatusChange, assertWritable, cloneEvaluation } from "@/interfaces/repositories/evaluationRepositoryRules";
 
@@ -9,6 +9,8 @@ export class InMemoryEvaluationRepository implements EvaluationRepositoryInterfa
 
   async create(evaluation: Evaluation) {
     if (this.rows.has(evaluation.evaluationId)) throw new EvaluationRepositoryException();
+    // No await between the check and the write: like a unique index, (bidId, evaluatorId, round) is claimed atomically.
+    if ([...this.rows.values()].some((e) => e.bidId === evaluation.bidId && e.evaluatorId === evaluation.evaluatorId && e.round === evaluation.round)) throw new DuplicateEvaluationException();
     this.rows.set(evaluation.evaluationId, cloneEvaluation(evaluation));
     return cloneEvaluation(evaluation);
   }

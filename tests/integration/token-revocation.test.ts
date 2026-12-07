@@ -185,7 +185,7 @@ describe.skipIf(!target)("login and logout through the composition root (real JW
     const { email, role } = await seedAccount();
 
     const session = await login.execute({ email, password: PASSWORD });
-    expect(await tokenService.verify(session.token)).toEqual({ userId: session.user.userId, roleId: role.roleId });
+    expect(await tokenService.verify(session.token)).toEqual({ userId: session.user.userId, roleId: role.roleId, issuedAt: expect.any(Number), sessionId: expect.any(String), authenticatedAt: expect.any(Number), expiresAt: expect.any(Number) });
     expect(JSON.stringify(session.user)).not.toContain("argon2id");
 
     expect(await logout.execute({ token: session.token })).toEqual({ clearCredentials: true });

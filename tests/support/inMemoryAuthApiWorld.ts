@@ -41,7 +41,7 @@ export const APP_ORIGIN = "https://procurement.example.org";
 /** Builds the real route -> controller -> use case -> JwtTokenService chain on in-memory storage. */
 export function createInMemoryWorld(overrides: { secure?: boolean } = {}) {
   const jwt = { secret: `${generateId()}${generateId()}`, issuer: "procurement-system", audience: "procurement-system-api" };
-  const settings: JwtSettings = { ...jwt, accessTokenTtlSeconds: 900, secretSource: "environment" };
+  const settings: JwtSettings = { ...jwt, accessTokenTtlSeconds: 3600, secretSource: "environment" };
   const secure = overrides.secure ?? true;
 
   const users = new FlakyUserRepository();
