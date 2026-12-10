@@ -20,8 +20,6 @@ import type { TenderRepositoryInterface } from "@/interfaces/repositories/Tender
 import type { UserRepositoryInterface } from "@/interfaces/repositories/UserRepositoryInterface";
 import { generateId } from "@/shared/utilities/uuid";
 import { isApproverOf } from "@/usecases/award/awardAccess";
-import type { AwardRepositoryInterface } from "@/interfaces/repositories/AwardRepositoryInterface";
-import type { AwardDecisionRepositoryInterface } from "@/interfaces/repositories/AwardDecisionRepositoryInterface";
 import type { AwardApprovalAuthorityRepositoryInterface } from "@/interfaces/repositories/AwardApprovalAuthorityRepositoryInterface";
 import type { AuthorizeUseCase } from "@/usecases/authorization/AuthorizeUseCase";
 import {

@@ -215,7 +215,9 @@ function TenderOutcomePanel({ tenderId, canAssign, onDone }: { tenderId: string;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const first = awards.state.kind === "ready" ? awards.state.data.awards[0] : undefined;
-  const hasReport = report.state.kind === "ready" && !!(report.state.data as any).report?.reportId;
+  const hasReport =
+    report.state.kind === "ready" &&
+    report.state.data.report?.reportId !== undefined;
   const ready = progress.state.kind === "ready" && progress.state.data.collectiveReady === true;
   const reportSubmitted = (progress.state.kind === "ready" && progress.state.data.reportSubmitted === true) || hasReport;
   const finalize = () => {

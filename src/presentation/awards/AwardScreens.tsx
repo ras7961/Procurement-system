@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { api, qs } from "@/presentation/shell/apiClient";
-import { isObj, listOf } from "@/presentation/shell/data";
+import { listOf } from "@/presentation/shell/data";
 import { useResource } from "@/presentation/shell/useResource";
 import { useSession } from "@/presentation/shell/useSession";
 import { AwardedNotice } from "@/presentation/contracts/AwardReference";
