@@ -9,6 +9,8 @@ import type { CommitteeAssignmentRepositoryInterface } from "@/interfaces/reposi
 import type { ContractMilestoneRepositoryInterface, ContractRepositoryInterface } from "@/interfaces/repositories/ContractRepositoryInterfaces";
 import type { SupplierRepositoryInterface } from "@/interfaces/repositories/SupplierRepositoryInterface";
 import type { TenderRepositoryInterface } from "@/interfaces/repositories/TenderRepositoryInterface";
+import type { RoleRepositoryInterface } from "@/interfaces/repositories/RoleRepositoryInterface";
+import type { UserRepositoryInterface } from "@/interfaces/repositories/UserRepositoryInterface";
 import type { AuthorizeUseCase } from "@/usecases/authorization/AuthorizeUseCase";
 
 const missing = (what: string) => new WorkflowEventUnprocessableException(`${what} no longer exists`);
@@ -35,9 +37,10 @@ function isIneligible(error: unknown): boolean {
  *   evaluation.report.* / reevaluation.initiated / award.returned   the broker + counted committee members
  *   award.pending_approval            the broker + officials who hold valid, conflict-free approval authority for the tender
  *   award.approved                    the broker + the selected supplier's user
+ *   award.not_selected                every other supplier who bid on the awarded tender (never the selected one)
  *   award.rejected                    the broker
- *   contract.created                  the contract's broker (the contract is still a Draft: the supplier cannot see it yet)
- *   contract.activated/suspended/resumed/completed/terminated   the broker + the contract's supplier user
+ *   contract.created                  the contract's broker + every Administrator (the contract is still a Draft: the supplier cannot see it yet)
+ *   contract.activated/suspended/resumed/completed/terminated   the broker + every Administrator + the contract's supplier user
  *   committee.assigned / assignment_changed / deadline_approaching   the assigned member (Active assignment; need not have declared yet)
  *   committee.assignment_removed      the removed member (so they know)
  *   committee.collective_ready   the counted committee members
@@ -55,6 +58,9 @@ export class NotificationRecipientResolver {
     private readonly milestones: ContractMilestoneRepositoryInterface,
     private readonly assignments: CommitteeAssignmentRepositoryInterface,
     private readonly approvers: AwardApproverDirectoryInterface,
+    /** Optional: lets contract notifications reach Administrators. When omitted, no Administrator recipient is added. */
+    private readonly users?: UserRepositoryInterface,
+    private readonly roles?: RoleRepositoryInterface,
   ) {}
 
   async resolve(event: WorkflowEvent): Promise<string[]> {
@@ -121,18 +127,34 @@ export class NotificationRecipientResolver {
         const supplier = await this.suppliers.findById(award.selectedSupplierId);
         return [broker(tender), ...(supplier === null ? [] : [{ userId: supplier.userId, permission: "bid:submit" as Permission, role: "Supplier" }])];
       }
+      case "award.not_selected": {
+        if (!refs.awardId) throw new WorkflowEventUnprocessableException("the event does not reference an award");
+        const award = await this.awards.findById(refs.awardId);
+        if (award === null) throw missing("the award");
+        const tender = await this.#tender(award.tenderId);
+        // Everyone who bid on the tender EXCEPT the selected supplier; a withdrawn bid is not part of the result.
+        const suppliers: Candidate[] = [];
+        for (const bid of await this.bids.findByTenderId(tender.tenderId, { limit: 500 })) {
+          if (bid.status === "Withdrawn" || bid.supplierId === award.selectedSupplierId) continue;
+          const supplier = await this.suppliers.findById(bid.supplierId);
+          if (supplier !== null) suppliers.push({ userId: supplier.userId, permission: "bid:submit", role: "Supplier" });
+        }
+        return suppliers;
+      }
       case "award.rejected":
         return [broker(await this.#tender(refs.tenderId))];
       case "contract.created": {
         const contract = await this.#contract(refs.contractId);
-        return [{ userId: contract.brokerId, permission: "contract:manage", role: "Procurement Broker" }];
+        return [{ userId: contract.brokerId, permission: "contract:manage", role: "Procurement Broker" }, ...(await this.#admins())];
       }
       case "contract.activated":
       case "contract.suspended":
       case "contract.resumed":
       case "contract.completed":
-      case "contract.terminated":
-        return this.#contractParties(await this.#contract(refs.contractId));
+      case "contract.terminated": {
+        const contract = await this.#contract(refs.contractId);
+        return [...(await this.#contractParties(contract)), ...(await this.#admins())];
+      }
       case "committee.assigned":
       case "committee.assignment_changed":
       case "committee.deadline_approaching": {
@@ -194,6 +216,16 @@ export class NotificationRecipientResolver {
 
   async #officials(tender: Tender): Promise<Candidate[]> {
     return (await this.approvers.findEligibleApproverIds(tender)).map((userId) => ({ userId, permission: null, role: null }));
+  }
+
+  /** Every Active Administrator, so the administrator side is told about contract milestones of state. Skips quietly when the repositories are not wired. */
+  async #admins(): Promise<Candidate[]> {
+    if (!this.users || !this.roles) return [];
+    const adminRole = await this.roles.findByName("Administrator");
+    if (adminRole === null) return [];
+    return (await this.users.findAll())
+      .filter((user) => user.roleId === adminRole.roleId && user.isActive())
+      .map((user) => ({ userId: user.userId, permission: null, role: null }));
   }
 
   /** The user must still exist, be Active, and (for a role-based recipient) hold the permission through their CURRENT stored role. */

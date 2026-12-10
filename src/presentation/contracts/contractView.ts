@@ -1,7 +1,11 @@
 /** Pure helpers for contract screens: which actions a status OFFERS (the server enforces who may do them) and form checks. */
 export interface ContractDto { contractId: string; contractReference: string; tenderId: string; supplierId: string; awardId: string; contractTitle: string; contractDescription: string; contractAmount: number; originalContractAmount: number; startDate: string; endDate: string; termsAndConditions: string; status: string; amendmentCount: number }
-export interface MilestoneDto { milestoneId: string; contractId: string; milestoneName: string; description: string; dueDate: string; paymentAmount: number; status: string; completionDate: string | null; deliverableSubmittedAt: string | null }
+export interface MilestoneHistoryDto { at: string; by: string; action: string; from: string | null; to: string | null; note: string | null }
+export interface MilestoneDto { milestoneId: string; contractId: string; milestoneName: string; description: string; dueDate: string; paymentAmount: number; status: string; completionDate: string | null; deliverableSubmittedAt: string | null; deliverableSubmittedBy?: string | null; verificationNotes?: string | null; verifiedBy?: string | null; verifiedAt?: string | null; evidenceReferences?: string[]; history?: MilestoneHistoryDto[] }
 export type ContractAction = "activate" | "suspend" | "resume" | "terminate" | "complete";
+/** Contracts that are finished (completed or terminated) are shown apart from the ones still running or not yet started. */
+export const CLOSED_CONTRACT_STATUSES: readonly string[] = ["Completed", "Terminated"];
+export const isClosedContract = (status: string): boolean => CLOSED_CONTRACT_STATUSES.includes(status);
 export function contractActions(status: string): ContractAction[] {
   switch (status) {
     case "Draft": return ["activate"];

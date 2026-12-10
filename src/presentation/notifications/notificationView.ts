@@ -29,16 +29,18 @@ export function formatUnreadBadge(count: number): string {
 }
 
 /**
- * Where "View" leads. The application has no pages for these records yet, so a notification links to the record's own API resource, which
- * applies that record's authorization: someone not allowed to read it sees "not found", whatever the notification said.
+ * Where "View" leads: the record's own application page. Each page applies that record's authorization, so a recipient who is no longer
+ * allowed to read it simply gets the page's "not available" state, whatever the notification said. A rejected bidder cannot read the award
+ * itself, so a "not selected" notification leads to their own bids list (which shows the outcome for their bid).
  */
-export function notificationHref(item: Pick<NotificationItem, "relatedEntityType" | "relatedEntityId">): string | null {
+export function notificationHref(item: Pick<NotificationItem, "relatedEntityType" | "relatedEntityId"> & { type?: string }): string | null {
+  if (item.type === "award.not_selected") return "/bids";
   const id = encodeURIComponent(item.relatedEntityId);
   switch (item.relatedEntityType) {
-    case "tender": return `/api/tenders/${id}`;
-    case "bid": return `/api/bids/${id}`;
-    case "award": return `/api/awards/${id}`;
-    case "contract": return `/api/contracts/${id}`;
+    case "tender": return `/tenders/${id}`;
+    case "bid": return `/bids/${id}`;
+    case "award": return `/awards/${id}`;
+    case "contract": return `/contracts/${id}`;
     default: return null;
   }
 }

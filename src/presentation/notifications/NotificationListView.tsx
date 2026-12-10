@@ -6,12 +6,11 @@ export interface NotificationListViewProps {
   actionError: string | null;
   onRetry: () => void;
   onMarkOne: (id: string) => void;
-  onMarkAll: () => void;
   onLoadMore: (cursor: string) => void;
 }
 
 /** The notifications page as a pure function of its state: loading, signed out, error, empty, or the list. */
-export function NotificationListView({ screen, actionError, onRetry, onMarkOne, onMarkAll, onLoadMore }: NotificationListViewProps) {
+export function NotificationListView({ screen, actionError, onRetry, onMarkOne, onLoadMore }: NotificationListViewProps) {
   return (
     <main style={{ maxWidth: 720, margin: "2rem auto", padding: "0 1rem" }}>
       <h1>Notifications</h1>
@@ -24,10 +23,7 @@ export function NotificationListView({ screen, actionError, onRetry, onMarkOne, 
       {actionError !== null && <p role="alert">{actionError}</p>}
       {screen.kind === "list" && (
         <>
-          <p>
-            {screen.unreadCount} unread{" "}
-            {screen.unreadCount > 0 && <button type="button" onClick={() => onMarkAll()}>Mark all as read</button>}
-          </p>
+          <p>{screen.unreadCount} unread</p>
           <ul style={{ listStyle: "none", padding: 0 }}>
             {screen.items.map((n) => {
               const href = notificationHref(n);
@@ -36,7 +32,7 @@ export function NotificationListView({ screen, actionError, onRetry, onMarkOne, 
                   <div>{!n.read && <span aria-label="unread" style={{ color: "var(--danger)" }}>● </span>}{n.title}</div>
                   <div style={{ fontWeight: 400 }}>{n.message}</div>
                   <small>{new Date(n.createdAt).toLocaleString()}</small>{" "}
-                  {href !== null && <a href={href}>View</a>}{" "}
+                  {href !== null && <a href={href} onClick={() => { if (!n.read) onMarkOne(n.notificationId); }}>View</a>}{" "}
                   {!n.read && <button type="button" onClick={() => onMarkOne(n.notificationId)}>Mark as read</button>}
                 </li>
               );

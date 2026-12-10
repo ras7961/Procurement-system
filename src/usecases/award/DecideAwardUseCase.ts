@@ -134,6 +134,10 @@ export class DecideAwardUseCase {
     const outcome = await this.decisions.record({ award, expectedVersion: before.version, decision: record, awardTender: decision === "Approved" });
     const type = decision === "Approved" ? "award.approved" : decision === "Rejected" ? "award.rejected" : "award.returned";
     await this.events.record({ type, entityType: "award", entityId: award.awardId, references: { awardId: award.awardId, tenderId: tender.tenderId, decisionId: record.decisionId }, actorUserId: actor, occurredAt: now });
+    // An approval also tells every OTHER bidder that their bid was not selected (the selected supplier hears the award.approved event instead).
+    if (decision === "Approved") {
+      await this.events.record({ type: "award.not_selected", entityType: "award", entityId: award.awardId, references: { awardId: award.awardId, tenderId: tender.tenderId }, actorUserId: actor, occurredAt: now });
+    }
     return { award: outcome.award.toJSON(), decision: outcome.decision.toJSON(), tenderAwarded: outcome.tenderAwarded };
   }
 

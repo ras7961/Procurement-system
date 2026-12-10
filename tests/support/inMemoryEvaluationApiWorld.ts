@@ -151,7 +151,7 @@ export async function createInMemoryEvaluationApiWorld() {
   const assignAuthority = new AssignAwardApprovalAuthorityUseCase(users, roles, tenders, authorities, delegatingPolicy, () => clock.now);
   const revokeAuthority = new RevokeAwardApprovalAuthorityUseCase(users, roles, authorities, delegatingPolicy, () => clock.now);
   const recordAffiliation = new RecordSupplierAffiliationUseCase(users, roles, suppliers, affiliations, delegatingPolicy, () => clock.now);
-  const awardAuthorityController = new AwardAuthorityController(new GetAwardApprovalAuthorityUseCase(authorize, authorities, () => clock.now), guard, options, assignAuthority, revokeAuthority);
+  const awardAuthorityController = new AwardAuthorityController(new GetAwardApprovalAuthorityUseCase(authorize, authorities, users, roles, tenders, () => clock.now), guard, options, assignAuthority, revokeAuthority);
   const awardController = new AwardController(new GetAwardUseCase(authorize, tenders, assignments, awards, awardDecisions, authorities), new ListAwardsUseCase(authorize, tenders, assignments, awards, authorities), guard, options, decideAward);
   const bidController = new BidController(new BidSubmissionUseCase(authorize, bids, tenders, suppliers, () => clock.now, undefined, assignments, recorder), guard, options);
   const approvers = new AwardApproverDirectory(authorities, new ValidateAwardApprovalAuthorityUseCase(users, roles, tenders, authorities, () => clock.now), conflictValidator);

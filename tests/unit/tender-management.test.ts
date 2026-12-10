@@ -18,6 +18,8 @@ import { SeedRolesUseCase } from "@/usecases/authorization/SeedRolesUseCase";
 import type { CreateTenderInput } from "@/usecases/tender/dtos";
 import { TENDER_OPERATION_PERMISSIONS, TenderManagementUseCase } from "@/usecases/tender/TenderManagementUseCase";
 import { catchAsyncError, makeUser, TENDER_DEADLINE, TENDER_NOW } from "../support/fixtures";
+import { AwardApprovalAuthority } from "@/entities/AwardApprovalAuthority";
+import { InMemoryAwardApprovalAuthorityRepository } from "../support/InMemoryAwardApprovalAuthorityRepository";
 import { InMemoryRoleRepository } from "../support/InMemoryRoleRepository";
 import { InMemoryTenderRepository } from "../support/InMemoryTenderRepository";
 import { InMemoryUserRepository } from "../support/InMemoryUserRepository";
@@ -64,6 +66,7 @@ async function buildWorld() {
   const users = new InMemoryUserRepository();
   const tenders = new RacyTenderRepository();
   await new SeedRolesUseCase(roles).execute(); // the real seeder: roles carry the approved matrix
+  const authorities = new InMemoryAwardApprovalAuthorityRepository();
   const clock = { now: TENDER_NOW };
   let counter = 0;
   const useCase = new TenderManagementUseCase(
@@ -73,6 +76,9 @@ async function buildWorld() {
     roles,
     () => clock.now,
     () => `tender-${(counter += 1)}`,
+    undefined,
+    undefined,
+    authorities,
   );
 
   async function addUser(roleName: RoleName, status: UserStatus = "Active") {
@@ -113,7 +119,7 @@ async function buildWorld() {
     return closed;
   }
 
-  return { roles, users, tenders, clock, useCase, addUser, createInput, tenderIn, broker, admin, supplier, committee };
+  return { roles, users, tenders, authorities, clock, useCase, addUser, createInput, tenderIn, broker, admin, supplier, committee };
 }
 
 type World = Awaited<ReturnType<typeof buildWorld>>;
@@ -438,6 +444,18 @@ describe("read access scope (get and list)", () => {
     const result = await w.useCase.listTenders({ actingUserId: w.broker, brokerId: otherBroker });
     expect(result.tenders).toEqual([]);
     expect(result).toMatchObject({ limit: 100, skip: 0 });
+  });
+
+  it("a broker assigned as award approver sees that tender in list and can read it, but not manage it", async () => {
+    const otherBroker = await w.addUser("Procurement Broker");
+    const assigned = await w.useCase.createTender(w.createInput(otherBroker));
+    await w.useCase.publishTender({ actingUserId: otherBroker, tenderId: assigned.tenderId });
+    await w.authorities.create(AwardApprovalAuthority.assign({ authorityId: "auth-1", userId: w.broker, tenderId: assigned.tenderId, assignedBy: w.admin, now: TENDER_NOW }));
+
+    const ids = (await w.useCase.listTenders({ actingUserId: w.broker })).tenders.map((t) => t.tenderId);
+    expect(ids).toContain(assigned.tenderId);
+    await expect(w.useCase.getTender({ actingUserId: w.broker, tenderId: assigned.tenderId })).resolves.toMatchObject({ tenderId: assigned.tenderId });
+    expect(await catchAsyncError(() => w.useCase.closeTender({ actingUserId: w.broker, tenderId: assigned.tenderId }))).toBeInstanceOf(UnauthorizedAccessException);
   });
 
   it("a malformed list filter is still rejected for a broker", async () => {

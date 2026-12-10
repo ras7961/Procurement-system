@@ -1,7 +1,7 @@
-import { createElement } from "react";
+﻿import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { loginProblems, registerProblems, safeNext } from "@/presentation/auth/authForms";
+import { loginProblems, registerProblems, safeNext } from "@/presentation/auth/authRules";
 import { bidBody, bidProblems, canChangeBid } from "@/presentation/bids/bidView";
 import { contractActions, contractProblems, milestoneActions, milestoneProblems } from "@/presentation/contracts/contractView";
 import { formFromEvaluation, scoreBody, scoreProblems, sortFindings } from "@/presentation/evaluation/evaluationView";
@@ -139,7 +139,8 @@ describe("bids, suppliers, contracts, awards, authority, evaluation helpers", ()
     expect(justificationProblem("  ")).not.toBeNull(); expect(justificationProblem("because")).toBeNull(); expect(justificationProblem("x".repeat(2001))).not.toBeNull();
   });
   it("authority form and payload tolerance", () => {
-    expect(Object.keys(authorityProblems({ userId: "", tenderId: "a b", expiresAt: "zz" }))).toEqual(["userId", "tenderId", "expiresAt"]);
+    expect(Object.keys(authorityProblems({ userEmail: "", tenderId: "a b", expiresAt: "zz" }))).toEqual(["userEmail", "tenderId", "expiresAt"]);
+    expect(authorityProblems({ userEmail: "broker@example.com", tenderId: "t-1", expiresAt: "" })).toEqual({});
     expect(authorityRows(null)).toEqual([]); expect(authorityRows({ assignments: [{ authorityId: "1" }] })).toHaveLength(1);
   });
   it("evaluation scoring: 0-100, compliance required, body carries no evaluator or status", () => {
@@ -173,3 +174,4 @@ describe("shared UI primitives (static markup)", () => {
     expect(renderToStaticMarkup(createElement(DocumentPanelView, base))).toMatch(/<h1>/);
   });
 });
+

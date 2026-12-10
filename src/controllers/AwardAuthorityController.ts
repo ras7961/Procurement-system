@@ -25,7 +25,7 @@ export class AwardAuthorityController {
     private readonly revoke?: RevokeAwardApprovalAuthorityUseCase,
   ) {}
 
-  /** POST /api/authority-assignments   body: { userId, tenderId, expiresAt? } */
+  /** POST /api/authority-assignments   body: { userEmail|userId, tenderId, expiresAt? } */
   assignAuthority(request: Request) {
     return this.#write(request, "assignAwardAuthority", async (actingUserId) => {
       const input = parseAssignAuthority(await readJsonObject(request));

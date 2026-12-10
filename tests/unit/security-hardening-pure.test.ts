@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { buildContentSecurityPolicy, buildSecurityHeaders } from "@/infrastructure/configuration/securityHeaders";
-import { changePasswordProblems } from "@/presentation/auth/authForms";
+import { changePasswordProblems } from "@/presentation/auth/authRules";
 import { canEditProfile, canResetPassword, profileChanges, profileProblems } from "@/presentation/users/userView";
 
 describe("security headers (item 3)", () => {
@@ -63,3 +63,4 @@ describe("administrator screen helpers", () => {
     expect(profileChanges(original, { fullName: "Pat", email: "new@example.com" })).toEqual({ email: "new@example.com" });
   });
 });
+

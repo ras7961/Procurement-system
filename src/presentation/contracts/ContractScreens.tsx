@@ -10,7 +10,7 @@ import { useSession } from "@/presentation/shell/useSession";
 import { Alert, Btn, ConfirmDialog, Empty, Field, Loading, Page, Pager, StatusBadge, Table, card, inputStyle, money, td } from "@/presentation/shell/ui";
 import { AwardReferencePanel, useAwardFacts } from "./AwardReference";
 import { AmendmentsPanel, PerformancePanel } from "./ContractAdminPanels";
-import { CONTRACT_ACTION_TEXT, contractActions, contractProblems, milestoneActions, milestoneProblems, type ContractAction, type ContractDto, type ContractForm, type MilestoneAction, type MilestoneDto, type MilestoneForm } from "./contractView";
+import { CONTRACT_ACTION_TEXT, contractActions, contractProblems, isClosedContract, milestoneActions, milestoneProblems, type ContractAction, type ContractDto, type ContractForm, type MilestoneAction, type MilestoneDto, type MilestoneForm } from "./contractView";
 
 const SignedOut = ({ next }: { next: string }) => <Alert kind="error">Please <Link href={`/login?next=${next}`}>sign in</Link> to continue.</Alert>;
 const STATUSES = ["Draft", "Active", "Completed", "Terminated", "Suspended"];
@@ -36,7 +36,16 @@ export function ContractListPage() {
       {state.kind === "error" && <Alert kind="error">{state.message}</Alert>}
       {state.kind === "ready" && (() => {
         const rows = listOf<ContractDto>(state.data, "contracts");
-        return <>{rows.length === 0 ? <Empty>No contracts to show.</Empty> : <Table caption="Contracts" head={["Reference", "Title", "Amount", "Period", "Status"]}>{rows.map((c) => <tr key={c.contractId}><td style={td}><Link href={`/contracts/${encodeURIComponent(c.contractId)}`}>{c.contractReference}</Link></td><td style={td}>{c.contractTitle}</td><td style={td}>{money(c.contractAmount)}</td><td style={td}>{c.startDate.slice(0, 10)} – {c.endDate.slice(0, 10)}</td><td style={td}><StatusBadge status={c.status} /></td></tr>)}</Table>}<Pager skip={skip} limit={20} count={rows.length} onSkip={setSkip} /></>;
+        if (rows.length === 0) return <Empty>No contracts to show.</Empty>;
+        const open = rows.filter((c) => !isClosedContract(c.status));
+        const closed = rows.filter((c) => isClosedContract(c.status));
+        const section = (heading: string, list: ContractDto[]) => list.length === 0 ? null : (
+          <>
+            <h2 style={{ fontSize: "1.1rem" }}>{heading}</h2>
+            <Table caption={heading} head={["Reference", "Title", "Amount", "Period", "Status"]}>{list.map((c) => <tr key={c.contractId}><td style={td}><Link href={`/contracts/${encodeURIComponent(c.contractId)}`}>{c.contractReference}</Link></td><td style={td}>{c.contractTitle}</td><td style={td}>{money(c.contractAmount)}</td><td style={td}>{c.startDate.slice(0, 10)} – {c.endDate.slice(0, 10)}</td><td style={td}><StatusBadge status={c.status} /></td></tr>)}</Table>
+          </>
+        );
+        return <>{section("Open contracts", open)}{section("Completed / closed contracts", closed)}<Pager skip={skip} limit={20} count={rows.length} onSkip={setSkip} /></>;
       })()}
     </Page>
   );
@@ -128,7 +137,18 @@ export function ContractDetailPage({ contractId }: { contractId: string }) {
                         <td style={td}>{x.milestoneName}<br /><small>{x.description}</small></td><td style={td}>{x.dueDate.slice(0, 10)}</td><td style={td}>{money(x.paymentAmount)}</td><td style={td}><StatusBadge status={x.status} /></td>
                         <td style={td}>{milestoneActions(x.status, me?.roleName === "Supplier" ? "supplier" : staff ? "staff" : "supplier").filter(() => me !== null && me !== undefined && me.roleName !== "Evaluation Committee").map((a) => <Btn key={a} onClick={() => setMs({ id: x.milestoneId, action: a })} disabled={busy}>{MS_TEXT[a]}</Btn>)}</td>
                       </tr>
-                      <tr><td colSpan={5} style={td}><details><summary>Documents</summary><DocumentPanel entityType="milestone" entityId={x.milestoneId} embedded readOnly={milestoneDocumentsReadOnly(me?.roleName, x)} /></details></td></tr>
+                      <tr><td colSpan={5} style={td}>
+                        <details>
+                          <summary>Deliverable & documents</summary>
+                          <div style={{ display: "grid", gap: 4, margin: "8px 0" }}>
+                            <div><strong>Submitted:</strong> {x.deliverableSubmittedAt ? `${x.deliverableSubmittedAt.slice(0, 19).replace("T", " ")}${x.deliverableSubmittedBy ? ` by ${x.deliverableSubmittedBy}` : ""}` : "Not submitted"}</div>
+                            {x.evidenceReferences && x.evidenceReferences.length > 0 && <div><strong>Evidence references:</strong><ul style={{ margin: "4px 0 0 18px" }}>{x.evidenceReferences.map((r, i) => <li key={i}>{r}</li>)}</ul></div>}
+                            {x.verificationNotes && <div><strong>Verification notes:</strong> <span style={{ whiteSpace: "pre-wrap" }}>{x.verificationNotes}</span></div>}
+                            {x.history && x.history.length > 0 && <details><summary>History</summary><ul style={{ margin: "4px 0 0 18px" }}>{x.history.map((h, i) => <li key={i}><small>{h.at.slice(0, 19).replace("T", " ")} - {h.action}{h.note ? `: ${h.note}` : ""}</small></li>)}</ul></details>}
+                          </div>
+                          <DocumentPanel entityType="milestone" entityId={x.milestoneId} embedded readOnly={milestoneDocumentsReadOnly(me?.roleName, x)} />
+                        </details>
+                      </td></tr>
                     </Fragment>
                   ))}
                 </Table>

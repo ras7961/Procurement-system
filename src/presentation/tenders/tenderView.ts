@@ -1,5 +1,8 @@
 /** Pure helpers for the tender screens (no React, no fetch): form checks, request bodies, and which actions a status offers. The API validates again. */
 export const TENDER_STATUS_OPTIONS = ["Draft", "Published", "Closed", "Awarded", "Cancelled"] as const;
+/** Tenders that have reached an end state (awarded or cancelled) are shown apart from the ones still running. */
+export const CLOSED_TENDER_STATUSES: readonly string[] = ["Awarded", "Cancelled"];
+export const isClosedTender = (status: string): boolean => CLOSED_TENDER_STATUSES.includes(status);
 export const LIMITS = { title: 200, description: 5000, category: 100 };
 
 export interface TenderDto {

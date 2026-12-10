@@ -123,6 +123,13 @@ export class EvaluationController {
     });
   }
 
+  /** POST /api/tenders/[id]/finalize-evaluation (admin confirms evaluation ended -> report + award approval stage). */
+  finalizeEvaluation(request: Request, tenderId: string) {
+    return this.#write(request, "finalizeEvaluation", ["user:manage"], async (userId) =>
+      successResponse(201, { report: await this.evaluation.finalizeEvaluation({ actingUserId: userId, tenderId }) }, "Evaluation finalized. Tender moved to approval stage."),
+    );
+  }
+
   /** GET /api/tenders/[id]/evaluation-report[?version=N]  (the current report unless a version is named) */
   getReport(request: Request, tenderId: string) {
     return this.#read(request, "getReport", async (userId) =>

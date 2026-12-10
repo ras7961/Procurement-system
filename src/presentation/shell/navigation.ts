@@ -7,10 +7,10 @@ export interface NavItem { href: string; label: string }
 
 const common: NavItem[] = [{ href: "/dashboard", label: "Dashboard" }, { href: "/assistant", label: "AI assistant" }];
 const byRole: Record<RoleName, NavItem[]> = {
-  Administrator: [{ href: "/requests", label: "Requests" }, { href: "/tenders", label: "Tenders" }, { href: "/suppliers", label: "Suppliers" }, { href: "/awards", label: "Awards" }, { href: "/users", label: "Users" }, { href: "/authority", label: "Award authority" }, { href: "/contracts", label: "Contracts" }, { href: "/insights/delay-risk", label: "Delay risk" }, { href: "/documents", label: "Documents" }, { href: "/audit", label: "Audit log" }, { href: "/reports", label: "Reports" }],
-  "Procurement Broker": [{ href: "/requests", label: "Requests" }, { href: "/tenders", label: "Tenders" }, { href: "/suppliers", label: "Suppliers" }, { href: "/awards", label: "Awards" }, { href: "/contracts", label: "Contracts" }, { href: "/insights/delay-risk", label: "Delay risk" }, { href: "/reports", label: "Reports" }],
-  Supplier: [{ href: "/tenders", label: "Open tenders" }, { href: "/bids", label: "My bids" }, { href: "/contracts", label: "My contracts" }, { href: "/suppliers/me", label: "My profile" }, { href: "/reports", label: "Reports" }],
-  "Evaluation Committee": [{ href: "/committee", label: "My assignments" }, { href: "/tenders", label: "Assigned tenders" }, { href: "/awards", label: "Awards" }, { href: "/reports", label: "Evaluation reports" }, { href: "/notifications", label: "Notifications" }],
+  Administrator: [{ href: "/requests", label: "Requests" }, { href: "/tenders", label: "Tenders" }, { href: "/suppliers", label: "Suppliers" }, { href: "/awards", label: "Awards" }, { href: "/users", label: "Users" }, { href: "/authority", label: "Award authority" }, { href: "/contracts", label: "Contracts" }, { href: "/insights/delay-risk", label: "Delay risk" }, { href: "/audit", label: "Audit log" }, { href: "/reports", label: "Reports" }],
+  "Procurement Broker": [{ href: "/requests", label: "Requests" }, { href: "/tenders", label: "Tenders" }, { href: "/suppliers", label: "Suppliers" }, { href: "/awards", label: "Awards" }, { href: "/contracts", label: "Contracts" }, { href: "/insights/delay-risk", label: "Delay risk" }],
+  Supplier: [{ href: "/tenders", label: "Open tenders" }, { href: "/bids", label: "My bids" }, { href: "/contracts", label: "My contracts" }, { href: "/suppliers/me", label: "My profile" }],
+  "Evaluation Committee": [{ href: "/committee", label: "My assignments" }, { href: "/tenders", label: "Assigned tenders" }, { href: "/reports", label: "Evaluation reports" }, { href: "/notifications", label: "Notifications" }],
 };
 const isRole = (r: unknown): r is RoleName => typeof r === "string" && Object.prototype.hasOwnProperty.call(byRole, r);
 

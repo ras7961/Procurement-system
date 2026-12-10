@@ -15,6 +15,7 @@ export const NOTIFICATION_TEXT: Readonly<Record<WorkflowEventType, { title: stri
   "evaluation.report.replaced": { title: "Replacement evaluation report completed", message: "A replacement evaluation report was completed for a tender you are involved in." },
   "award.pending_approval": { title: "Award awaiting approval", message: "An award is waiting for a decision." },
   "award.approved": { title: "Award approved", message: "An award you are involved in has been approved." },
+  "award.not_selected": { title: "Tender result", message: "The tender you bid on was awarded to another bid. Your bid was not selected." },
   "award.rejected": { title: "Award rejected", message: "An award on one of your tenders has been rejected." },
   "award.returned": { title: "Award returned for reevaluation", message: "An award was returned for reevaluation." },
   "reevaluation.initiated": { title: "Reevaluation started", message: "A reevaluation was started for a tender you are involved in." },

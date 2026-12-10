@@ -226,6 +226,57 @@ export class BidEvaluationUseCase {
 
   // ───────────── reads ─────────────
 
+  /** Admin confirms committee evaluation is finished and moves tender to award-approval stage by submitting the official report. */
+  async finalizeEvaluation(input: { actingUserId: string; tenderId: string }) {
+    const granted = await this.authorization.execute({ userId: input?.actingUserId, permission: "user:manage" });
+    if (granted.user.roleName !== "Administrator") throw new UnauthorizedAccessException();
+    const tenderId = this.requireId(input.tenderId, "tenderId");
+    const tender = await this.tenders.findById(tenderId);
+    if (tender === null) throw new TenderNotFoundException();
+    if (tender.status !== "Closed") throw new InvalidTenderStatusException(tender.status, "finalize evaluation");
+    if (this.reevaluations !== undefined) await completeReevaluationIfReportExists(this.reevaluations, this.reports, tenderId, new Date());
+    const previous = await this.reports.findByTenderId(tenderId);
+    let round = 1;
+    let open: Reevaluation | null = null;
+    if (previous !== null) {
+      open = this.reevaluations === undefined ? null : await this.reevaluations.findOpenByTenderId(tenderId);
+      if (open === null || open.previousReportId !== previous.reportId || open.round !== previous.version + 1) {
+        throw new EvaluationPreconditionException("the committee has already submitted its report");
+      }
+      round = open.round;
+    }
+    const memberIds = await this.countedMemberIds(tenderId);
+    if (memberIds.length < MIN_COMMITTEE_MEMBERS) throw new EvaluationPreconditionException(`at least ${MIN_COMMITTEE_MEMBERS} conflict-free committee members are required`);
+    const setup = await this.setups.findByTenderId(tenderId);
+    if (setup === null) throw new EvaluationPreconditionException("no evaluation methodology has been defined for this tender");
+    const bids = await fetchAll((skip) => this.bids.findByTenderId(tenderId, { limit: 500, skip }));
+    if (bids.some((bid) => bid.submissionDate.getTime() < setup.updatedAt.getTime())) throw new EvaluationPreconditionException("the evaluation methodology was changed after bids were submitted");
+    const ranking = await this.computeResults(tenderId, setup, memberIds, round);
+    if (ranking.length === 0) throw new EvaluationPreconditionException("the tender has no bid eligible for evaluation");
+    const unfinished = ranking.filter((row) => !row.fullyEvaluated);
+    if (unfinished.length > 0) throw new EvaluationPreconditionException(`${unfinished.length} bid(s) are not yet fully evaluated by every committee member`);
+    const top = ranking.find((row) => row.rank === 1) ?? null;
+    if (top?.tied) throw new EvaluationPreconditionException("the top-ranked bids are tied and no tie-break rule is defined");
+    const recommended = top?.bidId ?? null;
+    const report = EvaluationReport.submit({
+      reportId: this.newId(), tenderId, submittedBy: granted.user.userId, submittedAt: new Date(),
+      recommendedBidId: recommended,
+      summary: "Evaluation finalized by Administrator after all committee members completed their evaluations. Ranking is computed from submitted committee scores; award decision remains a human approval step.",
+      ranking, version: round, supersedesReportId: previous?.reportId ?? null, reevaluationId: open?.reevaluationId ?? null,
+    });
+    let saved: EvaluationReport;
+    try { saved = await this.reports.create(report); } catch (error) {
+      if (this.reevaluations !== undefined) await completeReevaluationIfReportExists(this.reevaluations, this.reports, tenderId, new Date()).catch(() => false);
+      throw error;
+    }
+    if (open !== null && this.reevaluations !== undefined) {
+      try { open.complete(saved.reportId, new Date()); await this.reevaluations.complete(open); } catch { /* heal later */ }
+    }
+    await this.events.record({ type: saved.version > 1 ? "evaluation.report.replaced" : "evaluation.report.completed", entityType: "evaluation_report", entityId: saved.reportId, references: { reportId: saved.reportId, tenderId, ...(saved.reevaluationId ? { reevaluationId: saved.reevaluationId } : {}) }, actorUserId: granted.user.userId, occurredAt: new Date() });
+    try { await this.awardPreparation?.onEvaluationReportSubmitted(tenderId); } catch { /* report is final */ }
+    return saved.toJSON();
+  }
+
   /** ODD EvaluationController.getEvaluation(id). */
   async getEvaluation(input: { actingUserId: string; evaluationId: string }) {
     const caller = await this.authorizeRead(input?.actingUserId);

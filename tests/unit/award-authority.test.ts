@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { AwardApprovalAuthority } from "@/entities/AwardApprovalAuthority";
 import {
   AwardAuthorityDeniedException, AwardAuthorityModifiedException, AwardAuthorityNotFoundException, DatabaseOperationException, DuplicateAwardAuthorityException,
@@ -8,7 +8,6 @@ import { User } from "@/entities/User";
 import type { AwardApprovalAuthorityRepositoryInterface } from "@/interfaces/repositories/AwardApprovalAuthorityRepositoryInterface";
 import type { AwardAuthorityPolicyInterface } from "@/interfaces/services/AwardAuthorityPolicyInterface";
 import { MongoAwardApprovalAuthorityRepository } from "@/repositories/MongoAwardApprovalAuthorityRepository";
-import { ClosedAwardAuthorityPolicy } from "@/services/ClosedAwardAuthorityPolicy";
 import { generateId } from "@/shared/utilities/uuid";
 import { SeedRolesUseCase } from "@/usecases/authorization/SeedRolesUseCase";
 import { AssignAwardApprovalAuthorityUseCase } from "@/usecases/award/AssignAwardApprovalAuthorityUseCase";
@@ -124,7 +123,7 @@ describe("Mongo award authority repository", () => {
   });
 });
 
-// ───────────── use cases ─────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ use cases â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const allowAll: AwardAuthorityPolicyInterface = { canAdministerAuthority: async () => true };
 async function world(policy: AwardAuthorityPolicyInterface = allowAll) {
   const users = new InMemoryUserRepository();
@@ -155,9 +154,14 @@ describe("assigning award approval authority", () => {
   it("assigns authority and records the audit event (actor, time, target, scope)", async () => {
     const w = await world();
     const r = await w.assign.execute({ actingUserId: w.actor.userId, userId: w.official.userId, tenderId: w.tender.tenderId, expiresAt: at(30) });
-    expect(r).toMatchObject({ userId: w.official.userId, assignedBy: w.actor.userId, status: "Active", effective: true, scope: { type: "Tender", tenderId: w.tender.tenderId }, organizationId: null });
+    expect(r).toMatchObject({ userId: w.official.userId, assignedBy: w.actor.userId, status: "Active", effective: true, scope: { type: "Tender", tenderId: w.tender.tenderId }, organizationId: null, userEmail: w.official.email, userFullName: w.official.fullName, userRoleName: "Evaluation Committee" });
     expect(r.events).toEqual([expect.objectContaining({ type: "Assigned", by: w.actor.userId, targetUserId: w.official.userId, at: TENDER_NOW, scope: { type: "Tender", tenderId: w.tender.tenderId } })]);
     expect((await w.authorities.findById(r.authorityId))?.toJSON().events).toHaveLength(1); // persisted
+  });
+  it("assigns authority by user email (case-insensitive)", async () => {
+    const w = await world();
+    const r = await w.assign.execute({ actingUserId: w.actor.userId, userEmail: w.official.email.toUpperCase(), tenderId: w.tender.tenderId });
+    expect(r).toMatchObject({ userId: w.official.userId, status: "Active", userEmail: w.official.email });
   });
   it("refuses a duplicate active assignment for the same official and tender, but not for another tender", async () => {
     const w = await world();
@@ -177,7 +181,7 @@ describe("assigning award approval authority", () => {
     expect(await w.authorities.findAll()).toEqual([]);
   });
   it("fails closed for an unauthorized actor: closed policy, policy refusal, unknown, inactive or missing actor", async () => {
-    const closed = await world(new ClosedAwardAuthorityPolicy());
+    const closed = await world(( { async canAdministerAuthority() { return false; } } as AwardAuthorityPolicyInterface ));
     const input = (w: Awaited<ReturnType<typeof world>>, actingUserId: string) => ({ actingUserId, userId: w.official.userId, tenderId: w.tender.tenderId });
     expect(await catchAsyncError(() => closed.assign.execute(input(closed, closed.actor.userId)))).toBeInstanceOf(UnauthorizedAccessException);
     const w = await world({ canAdministerAuthority: async (a) => a.roleName === "Administrator" });
@@ -217,7 +221,7 @@ describe("revoking award approval authority", () => {
     const second = await roleBased.assign.execute({ actingUserId: roleBased.actor.userId, userId: roleBased.official.userId, tenderId: roleBased.tender.tenderId });
     expect(await catchAsyncError(() => roleBased.revoke.execute({ actingUserId: roleBased.official.userId, authorityId: second.authorityId, reason: "r" }))).toBeInstanceOf(UnauthorizedAccessException);
     expect((await roleBased.authorities.findById(second.authorityId))?.status).toBe("Active");
-    const closed = await world(new ClosedAwardAuthorityPolicy());
+    const closed = await world(( { async canAdministerAuthority() { return false; } } as AwardAuthorityPolicyInterface ));
     const row = AwardApprovalAuthority.assign({ authorityId: "x", userId: closed.official.userId, tenderId: closed.tender.tenderId, assignedBy: closed.actor.userId, now: TENDER_NOW });
     await closed.authorities.create(row);
     expect(await catchAsyncError(() => closed.revoke.execute({ actingUserId: closed.actor.userId, authorityId: "x", reason: "r" }))).toBeInstanceOf(UnauthorizedAccessException);
@@ -278,3 +282,5 @@ describe("validating award approval authority (fail closed)", () => {
     await expect(broken.execute({ userId: w.official.userId, tenderId: w.tender.tenderId })).rejects.toThrow("db down");
   });
 });
+
+

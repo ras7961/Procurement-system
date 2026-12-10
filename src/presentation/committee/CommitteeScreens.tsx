@@ -112,7 +112,7 @@ export function AssignmentWorkspacePage({ tenderId }: { tenderId: string }) {
             <h2 style={{ marginTop: 0, fontSize: 18 }}>Assignment</h2>
             <p>Tender status: <StatusBadge status={assignment.tender.status} /> · Deadline: {deadlineText(assignment.evaluationDeadline, now)} · Assigned {when(assignment.assignedAt)}</p>
             <p>Conflict-of-interest declaration: {assignment.declaration === null ? <>not made yet. <Link href={`/tenders/${t}/committee`}>Declare now</Link> before you evaluate.</> : assignment.declaration.hasConflict ? "a conflict was declared, so you are not counted and cannot evaluate this tender." : "no conflict declared."}</p>
-            {myP && pr && <p>Your progress: <strong>{myP.completed} of {myP.totalBids}</strong> bids submitted{myP.inProgress > 0 ? `, ${myP.inProgress} in draft` : ""}. {pr.collectiveReady ? "Every member has finished." : "Waiting for the other members."}</p>}
+            {myP && pr && <p>Your progress: <strong>{myP.completed} of {myP.totalBids}</strong> bids submitted{myP.inProgress > 0 ? `, ${myP.inProgress} in draft` : ""}. {pr.collectiveReady ? (pr.reportSubmitted ? "Every member finished and evaluation report was submitted. Admin can assign an approval broker." : "Every member has finished. Submit the evaluation report next.") : "Waiting for the other members."}</p>}
             <p><Link href={`/tenders/${t}/analysis`}>Open AI-assisted analysis</Link> (advisory only) · <Link href={`/tenders/${t}/evaluation`}>Results and report</Link></p>
           </section>
 

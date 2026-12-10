@@ -1,9 +1,9 @@
-"use client";
+﻿"use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { api } from "@/presentation/shell/apiClient";
 import { Alert, Btn, Field, inputStyle, Page } from "@/presentation/shell/ui";
-import { changePasswordProblems, loginProblems, registerProblems, safeNext, type ChangePasswordForm, type LoginForm, type RegisterForm } from "./authForms";
+import { changePasswordProblems, loginProblems, registerProblems, safeNext, type ChangePasswordForm, type LoginForm, type RegisterForm } from "./authRules";
 
 /** Login screen (SRS Figure 23). The token stays in the HttpOnly cookie the API sets; this page never sees it. */
 export function LoginPage() {
@@ -31,7 +31,7 @@ export function LoginPage() {
         <Field label="Password" id="password" required error={errors.password}><input id="password" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} style={inputStyle} aria-invalid={errors.password ? true : undefined} /></Field>
         {redirected && !message && <Alert kind="info">Your session has ended (after an hour without activity, or after 8 hours in total). Please sign in again to continue.</Alert>}
         {message && <Alert kind="error">{message}</Alert>}
-        <Btn type="submit" kind="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Btn>
+        <Btn type="submit" kind="primary" disabled={busy}>{busy ? "Signing inâ€¦" : "Sign in"}</Btn>
       </form>
       <p>New supplier? <Link href="/register">Register your company account</Link>.</p>
     </Page>
@@ -64,7 +64,7 @@ export function RegisterPage() {
         <Field label="Password" id="password" required error={errors.password} hint="At least 8 characters."><input id="password" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} style={inputStyle} /></Field>
         <Field label="Confirm password" id="confirm" required error={errors.confirm}><input id="confirm" type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} style={inputStyle} /></Field>
         {message && <Alert kind={message.kind}>{message.text}</Alert>}
-        <Btn type="submit" kind="primary" disabled={busy}>{busy ? "Sending…" : "Register"}</Btn>
+        <Btn type="submit" kind="primary" disabled={busy}>{busy ? "Sendingâ€¦" : "Register"}</Btn>
       </form>
       <p>Already registered? <Link href="/login">Sign in</Link>.</p>
     </Page>
@@ -99,8 +99,9 @@ export function ChangePasswordPage() {
         <Field label="New password" id="cpnew" required error={errors.next} hint="At least 8 characters. A long passphrase is best."><input id="cpnew" type="password" autoComplete="new-password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} style={inputStyle} /></Field>
         <Field label="Confirm new password" id="cpcon" required error={errors.confirm}><input id="cpcon" type="password" autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} style={inputStyle} /></Field>
         {message && <Alert kind={message.kind}>{message.text}</Alert>}
-        <Btn type="submit" kind="primary" disabled={busy}>{busy ? "Saving…" : "Change password"}</Btn>
+        <Btn type="submit" kind="primary" disabled={busy}>{busy ? "Savingâ€¦" : "Change password"}</Btn>
       </form>
     </Page>
   );
 }
+

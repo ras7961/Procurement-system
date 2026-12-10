@@ -10,7 +10,7 @@ import { formatUnreadBadge, notificationHref, screenFromResponse, withAllRead, w
 // driven with a fake fetch. There is no DOM, so click behaviour is covered by the handlers' logic (below), not by simulated clicks.
 const item = (over: Partial<NotificationItem> = {}): NotificationItem => ({ notificationId: "n1", type: "bid.submitted", relatedEntityType: "bid", relatedEntityId: "b1", title: "Bid submitted", message: "A bid was submitted on one of your tenders.", createdAt: "2026-01-01T00:00:00.000Z", read: false, readAt: null, ...over });
 const noop = () => undefined;
-const view = (screen: NotificationListViewProps["screen"], actionError: string | null = null) => renderToStaticMarkup(createElement(NotificationListView, { screen, actionError, onRetry: noop, onMarkOne: noop, onMarkAll: noop, onLoadMore: noop }));
+const view = (screen: NotificationListViewProps["screen"], actionError: string | null = null) => renderToStaticMarkup(createElement(NotificationListView, { screen, actionError, onRetry: noop, onMarkOne: noop, onLoadMore: noop }));
 const respond = (status: number, body: unknown): FetchLike => async () => new Response(JSON.stringify(body), { status });
 
 describe("unread badge", () => {
@@ -30,12 +30,14 @@ describe("unread badge", () => {
 });
 
 describe("navigation", () => {
-  it("leads to the record's own (authorized) resource, with the id encoded; unknown kinds have no link", () => {
-    expect(notificationHref({ relatedEntityType: "tender", relatedEntityId: "t 1/../x" })).toBe("/api/tenders/t%201%2F..%2Fx");
-    expect(notificationHref({ relatedEntityType: "award", relatedEntityId: "a1" })).toBe("/api/awards/a1");
-    expect(notificationHref({ relatedEntityType: "contract", relatedEntityId: "c1" })).toBe("/api/contracts/c1");
-    expect(notificationHref({ relatedEntityType: "bid", relatedEntityId: "b1" })).toBe("/api/bids/b1");
+  it("leads to the record's own (authorized) page, with the id encoded; unknown kinds have no link", () => {
+    expect(notificationHref({ relatedEntityType: "tender", relatedEntityId: "t 1/../x" })).toBe("/tenders/t%201%2F..%2Fx");
+    expect(notificationHref({ relatedEntityType: "award", relatedEntityId: "a1" })).toBe("/awards/a1");
+    expect(notificationHref({ relatedEntityType: "contract", relatedEntityId: "c1" })).toBe("/contracts/c1");
+    expect(notificationHref({ relatedEntityType: "bid", relatedEntityId: "b1" })).toBe("/bids/b1");
     expect(notificationHref({ relatedEntityType: "evaluation_report", relatedEntityId: "r1" })).toBeNull();
+    // A rejected bidder cannot read the award, so they are sent to their own bids list.
+    expect(notificationHref({ relatedEntityType: "award", relatedEntityId: "a1", type: "award.not_selected" })).toBe("/bids");
   });
 });
 
@@ -48,12 +50,12 @@ describe("screen states", () => {
     expect(error).toContain("Retry");
     expect(view({ kind: "empty" })).toContain("You have no notifications.");
   });
-  it("a list shows unread markers, 'Mark as read' only on unread items, 'Mark all as read' only with unread, View links, and Load more only with a cursor", () => {
+  it("a list shows unread markers, 'Mark as read' only on unread items, View marks unread as read on click, and Load more only with a cursor", () => {
     const html = view({ kind: "list", unreadCount: 1, nextCursor: "abc", items: [item(), item({ notificationId: "n2", read: true, title: "Read one" })] });
     expect(html.match(/Mark as read/g)).toHaveLength(1);
-    expect(html).toContain("Mark all as read");
+    expect(html).not.toContain("Mark all as read");
     expect(html).toContain('aria-label="unread"');
-    expect(html).toContain('href="/api/bids/b1"');
+    expect(html).toContain('href="/bids/b1"');
     expect(html).toContain("Load more");
     const allRead = view({ kind: "list", unreadCount: 0, nextCursor: null, items: [item({ read: true })] });
     expect(allRead).not.toContain("Mark all as read");

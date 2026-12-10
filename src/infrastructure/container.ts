@@ -1,4 +1,4 @@
-import { AwardApproverDirectory } from "@/usecases/award/AwardApproverDirectory";
+﻿import { AwardApproverDirectory } from "@/usecases/award/AwardApproverDirectory";
 import { UserManagementController } from "@/controllers/UserManagementController";
 import { AuditController } from "@/controllers/AuditController";
 import { withAudit } from "@/controllers/auditing";
@@ -407,11 +407,11 @@ export function createContainer(source: Readonly<Record<string, string | undefin
   const insightsController = new InsightsController(insights, authorizationGuard, controllerOptions);
   const supplierPerformanceUseCase = new SupplierPerformanceUseCase(authorize, contractRepository, supplierPerformanceRepository, supplierRepository);
 
-  // Stage 6E: CLOSED (nobody) unless the institution names the allowed users in AWARD_AUTHORITY_ADMIN_USER_IDS. Never role-based.
+  // Award authority administration stays closed unless specific user IDs are configured (never role-based).
   const awardAuthorityPolicy = new ConfiguredAwardAuthorityPolicy(configuration.getAwardAuthorityAdministratorIds());
   const assignAwardAuthority = new AssignAwardApprovalAuthorityUseCase(userRepository, roleRepository, tenderRepository, awardApprovalAuthorityRepository, awardAuthorityPolicy);
   const revokeAwardAuthority = new RevokeAwardApprovalAuthorityUseCase(userRepository, roleRepository, awardApprovalAuthorityRepository, awardAuthorityPolicy);
-  const getAwardAuthority = new GetAwardApprovalAuthorityUseCase(authorize, awardApprovalAuthorityRepository);
+  const getAwardAuthority = new GetAwardApprovalAuthorityUseCase(authorize, awardApprovalAuthorityRepository, userRepository, roleRepository, tenderRepository);
   const validateAwardAuthority = new ValidateAwardApprovalAuthorityUseCase(userRepository, roleRepository, tenderRepository, awardApprovalAuthorityRepository);
   const awardAuthorityController = new AwardAuthorityController(getAwardAuthority, authorizationGuard, controllerOptions, assignAwardAuthority, revokeAwardAuthority);
   const supplierAffiliationRepository = new MongoSupplierAffiliationRepository(mongoDB);
@@ -425,7 +425,7 @@ export function createContainer(source: Readonly<Record<string, string | undefin
   const createContractFromAward = new CreateContractFromAwardUseCase(authorize, contractRepository, awardRepository, awardDecisionRepository, tenderRepository, evaluationReportRepository, bidRepository, supplierRepository, userRepository, undefined, undefined, workflowEvents);
   const contractController = new ContractController(contractAdministration, supplierPerformanceUseCase, authorizationGuard, controllerOptions, createContractFromAward, new ContractDocumentUseCase(contractAdministration, tenderRepository, supplierRepository, new SimplePdfContractRenderer()));
   const getAward = new GetAwardUseCase(authorize, tenderRepository, committeeAssignmentRepository, awardRepository, awardDecisionRepository, awardApprovalAuthorityRepository);
-  const listAwards = new ListAwardsUseCase(authorize, tenderRepository, committeeAssignmentRepository, awardRepository, awardApprovalAuthorityRepository);
+  const listAwards = new ListAwardsUseCase(authorize, tenderRepository, committeeAssignmentRepository, awardRepository, awardApprovalAuthorityRepository, awardDecisionRepository);
   const awardController = new AwardController(getAward, listAwards, authorizationGuard, controllerOptions, decideAward);
 
   // Stage 8: documents. Bid read rules are reused through BidSubmissionUseCase (never re-implemented); bytes never go to MongoDB.
@@ -465,7 +465,7 @@ export function createContainer(source: Readonly<Record<string, string | undefin
   const notificationPolicy = workerSettings.ok
     ? { ...DEFAULT_NOTIFICATION_POLICY, leaseMs: workerSettings.settings.leaseSeconds * 1000, maxAttempts: workerSettings.settings.maxAttempts, upcomingDays: workerSettings.settings.upcomingDays, readNotificationRetentionDays: workerSettings.settings.readRetentionDays }
     : DEFAULT_NOTIFICATION_POLICY; // an invalid worker setting never stops the web application; the worker itself refuses to start
-  const notificationResolver = new NotificationRecipientResolver(authorize, tenderRepository, bidRepository, supplierRepository, awardRepository, contractRepository, contractMilestoneRepository, committeeAssignmentRepository, new AwardApproverDirectory(awardApprovalAuthorityRepository, validateAwardAuthority, awardConflictValidator));
+  const notificationResolver = new NotificationRecipientResolver(authorize, tenderRepository, bidRepository, supplierRepository, awardRepository, contractRepository, contractMilestoneRepository, committeeAssignmentRepository, new AwardApproverDirectory(awardApprovalAuthorityRepository, validateAwardAuthority, awardConflictValidator), userRepository, roleRepository);
   const notificationRunner = new ProcessWorkflowEventsUseCase(workflowEventRepository, notificationRepository, notificationResolver, workflowEvents, contractMilestoneRepository, contractRepository, notificationPolicy, undefined, undefined, committeeAssignmentRepository);
 
   // Stage 13: audit trail. The wrapper sits on the controllers (the HTTP boundary), so no use case changes.
@@ -579,3 +579,4 @@ export function getContainer(): Container {
   holder[CONTAINER_KEY] ??= createContainer();
   return holder[CONTAINER_KEY];
 }
+

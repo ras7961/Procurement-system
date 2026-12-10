@@ -7,7 +7,7 @@ import { api, qs } from "@/presentation/shell/apiClient";
 import { useResource } from "@/presentation/shell/useResource";
 import { useSession } from "@/presentation/shell/useSession";
 import { Alert, Btn, ConfirmDialog, Empty, Field, Loading, Page, Pager, StatusBadge, Table, card, inputStyle, money, td, when } from "@/presentation/shell/ui";
-import { ACTION_TEXT, actionsFor, emptyTenderForm, filterByText, formFromTender, TENDER_STATUS_OPTIONS, tenderBody, tenderProblems, type TenderAction, type TenderDto, type TenderForm } from "./tenderView";
+import { ACTION_TEXT, actionsFor, emptyTenderForm, filterByText, formFromTender, isClosedTender, TENDER_STATUS_OPTIONS, tenderBody, tenderProblems, type TenderAction, type TenderDto, type TenderForm } from "./tenderView";
 
 const PAGE = 20;
 const SignedOut = ({ next }: { next: string }) => <Alert kind="error">Please <Link href={`/login?next=${next}`}>sign in</Link> to continue.</Alert>;
@@ -69,21 +69,23 @@ function GeneralTenderList() {
       {state.kind === "error" && <Alert kind="error">{state.message}</Alert>}
       {state.kind === "ready" && (() => {
         const rows = filterByText(state.data.tenders, text);
-        return (
+        if (rows.length === 0) return <Empty>No tenders match.</Empty>;
+        const open = rows.filter((t) => !isClosedTender(t.status));
+        const closed = rows.filter((t) => isClosedTender(t.status));
+        const section = (heading: string, list: TenderDto[]) => list.length === 0 ? null : (
           <>
-            {rows.length === 0 ? <Empty>No tenders match.</Empty> : (
-              <Table caption="Tenders" head={["Title", "Category", "Budget", "Deadline", "Status"]}>
-                {rows.map((t) => (
-                  <tr key={t.tenderId}>
-                    <td style={td}><Link href={`/tenders/${encodeURIComponent(t.tenderId)}`}>{t.title}</Link></td>
-                    <td style={td}>{t.category}</td><td style={td}>{money(t.estimatedBudget)}</td><td style={td}>{when(t.submissionDeadline)}</td><td style={td}><StatusBadge status={t.status} /></td>
-                  </tr>
-                ))}
-              </Table>
-            )}
-            <Pager skip={skip} limit={PAGE} count={state.data.tenders.length} onSkip={setSkip} />
+            <h2 style={{ fontSize: "1.1rem" }}>{heading}</h2>
+            <Table caption={heading} head={["Title", "Category", "Budget", "Deadline", "Status"]}>
+              {list.map((t) => (
+                <tr key={t.tenderId}>
+                  <td style={td}><Link href={`/tenders/${encodeURIComponent(t.tenderId)}`}>{t.title}</Link></td>
+                  <td style={td}>{t.category}</td><td style={td}>{money(t.estimatedBudget)}</td><td style={td}>{when(t.submissionDeadline)}</td><td style={td}><StatusBadge status={t.status} /></td>
+                </tr>
+              ))}
+            </Table>
           </>
         );
+        return <>{section("Open tenders", open)}{section("Completed / closed tenders", closed)}<Pager skip={skip} limit={PAGE} count={state.data.tenders.length} onSkip={setSkip} /></>;
       })()}
     </Page>
   );
@@ -185,7 +187,7 @@ export function TenderDetailPage({ tenderId }: { tenderId: string }) {
               {t.evaluationCriteria.length > 0 && <><h3>Evaluation criteria</h3><ul>{t.evaluationCriteria.map((r, i) => <li key={i}>{r}</li>)}</ul></>}
             </section>
             {message && <Alert kind={message.kind}>{message.text}</Alert>}
-            {t.status === "Awarded" && me !== undefined && me !== null && me.roleName !== "Supplier" && <TenderAwardedNotice tenderId={t.tenderId} />}
+            {me !== undefined && me !== null && me.roleName !== "Supplier" && <TenderOutcomePanel tenderId={t.tenderId} tenderStatus={t.status} canAssign={me.roleName === "Administrator"} onDone={reload} />}
             <nav aria-label="Tender actions" style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "12px 0" }}>
               {me?.roleName === "Supplier" && t.openForSubmissions && link(`/tenders/${encodeURIComponent(t.tenderId)}/bid`, "Submit a bid")}
               {actions.includes("edit") && link(`/tenders/${encodeURIComponent(t.tenderId)}/edit`, "Edit")}
@@ -205,9 +207,63 @@ export function TenderDetailPage({ tenderId }: { tenderId: string }) {
   );
 }
 
-/** Finds the approved award of an Awarded tender and shows the award notice for it. */
-function TenderAwardedNotice({ tenderId }: { tenderId: string }) {
-  const awards = useResource<{ awards: Array<{ awardId: string }> }>(() => api("GET", `/api/awards?tenderId=${encodeURIComponent(tenderId)}&status=Approved&limit=1`), [tenderId]);
+/** Shows award/evaluation outcome for this tender (committee finished -> award prepared). */
+function TenderOutcomePanel({ tenderId, canAssign, onDone }: { tenderId: string; tenderStatus: string; canAssign: boolean; onDone: () => void }) {
+  const awards = useResource<{ awards: Array<{ awardId: string; status: string; evaluationReportId?: string }> }>(() => api("GET", `/api/awards?tenderId=${encodeURIComponent(tenderId)}&limit=1`), [tenderId]);
+  const report = useResource<{ report?: { reportId?: string } }>(() => api("GET", `/api/tenders/${encodeURIComponent(tenderId)}/evaluation-report`), [tenderId]);
+  const progress = useResource<{ collectiveReady?: boolean; reportSubmitted?: boolean }>(() => api("GET", `/api/tenders/${encodeURIComponent(tenderId)}/committee-progress`), [tenderId]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const first = awards.state.kind === "ready" ? awards.state.data.awards[0] : undefined;
-  return first ? <AwardedNotice awardId={first.awardId} /> : null;
+  const hasReport = report.state.kind === "ready" && !!(report.state.data as any).report?.reportId;
+  const ready = progress.state.kind === "ready" && progress.state.data.collectiveReady === true;
+  const reportSubmitted = (progress.state.kind === "ready" && progress.state.data.reportSubmitted === true) || hasReport;
+  const finalize = () => {
+    if (busy) return;
+    setBusy(true); setMsg(null);
+    void api("POST", `/api/tenders/${encodeURIComponent(tenderId)}/finalize-evaluation`, {}).then((r) => {
+      setBusy(false);
+      setMsg({ kind: r.ok ? "success" : "error", text: r.message });
+      if (r.ok) { awards.reload(); report.reload(); progress.reload(); onDone(); }
+    });
+  };
+  if (awards.state.kind === "loading" || report.state.kind === "loading" || progress.state.kind === "loading") return <p><small>Checking evaluation/award status...</small></p>;
+  if (first === undefined) {
+    if (reportSubmitted) return <Alert kind="error">Committee evaluation report is submitted, but no award recommendation was found. Restart the server and refresh.</Alert>;
+    if (!ready) return null;
+    return (
+      <section style={{ ...card, marginTop: 12 }} aria-label="Evaluation finished">
+        <h3 style={{ marginTop: 0 }}>Committee evaluation finished</h3>
+        <p>All assigned committee members have submitted their evaluations. Confirm to make the evaluation official and move this tender to the award approval stage.</p>
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        {canAssign ? <Btn kind="primary" disabled={busy} onClick={finalize}>{busy ? "Finalizing..." : "Tender evaluated - move to approval"}</Btn> : <Alert kind="info">Waiting for admin to confirm evaluation and move to approval stage.</Alert>}
+      </section>
+    );
+  }
+  return (
+    <div style={{ marginTop: 12 }}>
+      {first.status === "Approved" ? <AwardedNotice awardId={first.awardId} /> : <Alert kind={first.status === "PendingApproval" ? "info" : "error"}>Committee result finished (evaluation report submitted). Award is <strong>{first.status}</strong>. <Link href={`/awards/${encodeURIComponent(first.awardId)}`}>Open award</Link></Alert>}
+      {canAssign && first.status !== "Approved" && <AssignAwardApproverInline tenderId={tenderId} />}
+    </div>
+  );
+}
+function AssignAwardApproverInline({ tenderId }: { tenderId: string }) {
+  const [userEmail, setUserEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail.trim())) { setMsg({ kind: "error", text: "Enter the broker's account email." }); return; }
+    setBusy(true);
+    void api("POST", "/api/authority-assignments", { userEmail: userEmail.trim().toLowerCase(), tenderId }).then((r) => { setBusy(false); setMsg({ kind: r.ok ? "success" : "error", text: r.message }); if (r.ok) setUserEmail(""); });
+  };
+  return (
+    <form onSubmit={submit} noValidate style={{ ...card, marginTop: 10, maxWidth: 520 }} aria-label="Assign approval broker">
+      <h3 style={{ marginTop: 0 }}>Assign approval broker</h3>
+      <p><small>Committee result is finished. Assign the broker who should approve/reject this award.</small></p>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <Field label="Broker email" id={`approverEmail-${tenderId}`}><input id={`approverEmail-${tenderId}`} type="email" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} style={inputStyle} /></Field>
+      <Btn type="submit" kind="primary" disabled={busy}>Assign broker</Btn>
+    </form>
+  );
 }

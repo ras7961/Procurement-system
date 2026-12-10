@@ -1,17 +1,27 @@
-import { noWorkflowEvents, type WorkflowEventRecorderInterface } from "@/interfaces/services/WorkflowEventRecorderInterface";
+import {
+  noWorkflowEvents,
+  type WorkflowEventRecorderInterface,
+} from "@/interfaces/services/WorkflowEventRecorderInterface";
 import {
   InvalidTenderDataException,
   TenderNotFoundException,
   UnauthorizedAccessException,
 } from "@/entities/exceptions";
 import type { Permission } from "@/entities/RolePermissionMatrix";
-import { Tender, normalizeTenderQuery, type TenderStatus, type UpdateTenderProps } from "@/entities/Tender";
+import {
+  Tender,
+  normalizeTenderQuery,
+  type TenderStatus,
+  type UpdateTenderProps,
+} from "@/entities/Tender";
 import type { CommitteeAssignmentRepositoryInterface } from "@/interfaces/repositories/CommitteeAssignmentRepositoryInterface";
 import type { RoleRepositoryInterface } from "@/interfaces/repositories/RoleRepositoryInterface";
 import type { TenderRepositoryInterface } from "@/interfaces/repositories/TenderRepositoryInterface";
 import type { UserRepositoryInterface } from "@/interfaces/repositories/UserRepositoryInterface";
 import { generateId } from "@/shared/utilities/uuid";
 import { isApproverOf } from "@/usecases/award/awardAccess";
+import type { AwardRepositoryInterface } from "@/interfaces/repositories/AwardRepositoryInterface";
+import type { AwardDecisionRepositoryInterface } from "@/interfaces/repositories/AwardDecisionRepositoryInterface";
 import type { AwardApprovalAuthorityRepositoryInterface } from "@/interfaces/repositories/AwardApprovalAuthorityRepositoryInterface";
 import type { AuthorizeUseCase } from "@/usecases/authorization/AuthorizeUseCase";
 import {
@@ -110,7 +120,11 @@ export class TenderManagementUseCase {
     const now = this.clock();
     const caller = await this.authorize(input?.actingUserId, "create");
 
-    const brokerId = await this.resolveBrokerId(caller.user.userId, caller.user.roleName, input.brokerId);
+    const brokerId = await this.resolveBrokerId(
+      caller.user.userId,
+      caller.user.roleName,
+      input.brokerId,
+    );
     const tender = Tender.create({
       tenderId: this.newId(),
       title: input.title,
@@ -134,7 +148,10 @@ export class TenderManagementUseCase {
     assertMayManage(caller.user, current);
 
     current.updateTender(input.changes, now); // validates everything, throws before any write
-    const stored = await this.tenders.update(current.tenderId, valuesOf(current, input.changes));
+    const stored = await this.tenders.update(
+      current.tenderId,
+      valuesOf(current, input.changes),
+    );
     return toTenderDto(stored, now);
   }
 
@@ -147,11 +164,20 @@ export class TenderManagementUseCase {
 
     const before = tender.status;
     tender.publish(now);
-    const stored = await this.tenders.updateStatus(tender.tenderId, "Published", {
-      publicationDate: tender.publicationDate ?? now,
-      expectedStatus: before,
-    });
-    await this.#announce("tender.published", stored.tenderId, caller.user.userId, now);
+    const stored = await this.tenders.updateStatus(
+      tender.tenderId,
+      "Published",
+      {
+        publicationDate: tender.publicationDate ?? now,
+        expectedStatus: before,
+      },
+    );
+    await this.#announce(
+      "tender.published",
+      stored.tenderId,
+      caller.user.userId,
+      now,
+    );
     return toTenderDto(stored, now);
   }
 
@@ -164,8 +190,15 @@ export class TenderManagementUseCase {
 
     const before = tender.status;
     tender.close(now); // no early closure: see decision 4
-    const closed = await this.tenders.updateStatus(tender.tenderId, "Closed", { expectedStatus: before });
-    await this.#announce("tender.closed", closed.tenderId, caller.user.userId, now);
+    const closed = await this.tenders.updateStatus(tender.tenderId, "Closed", {
+      expectedStatus: before,
+    });
+    await this.#announce(
+      "tender.closed",
+      closed.tenderId,
+      caller.user.userId,
+      now,
+    );
     return toTenderDto(closed, now);
   }
 
@@ -180,16 +213,33 @@ export class TenderManagementUseCase {
     // Uses the existing findAll (no new repository operation): Published tenders, oldest first by creation, filtered by deadline here.
     const due: Tender[] = [];
     for (let skip = 0; due.length < limit; skip += 500) {
-      const page = await this.tenders.findAll({ status: "Published", limit: 500, skip });
-      due.push(...page.filter((t) => t.submissionDeadline.getTime() <= now.getTime()));
+      const page = await this.tenders.findAll({
+        status: "Published",
+        limit: 500,
+        skip,
+      });
+      due.push(
+        ...page.filter((t) => t.submissionDeadline.getTime() <= now.getTime()),
+      );
       if (page.length < 500) break;
     }
     for (const tender of due.slice(0, limit)) {
       try {
         const before = tender.status;
         tender.close(now);
-        const stored = await this.tenders.updateStatus(tender.tenderId, "Closed", { expectedStatus: before });
-        await this.events.record({ type: "tender.closed", entityType: "tender", entityId: stored.tenderId, references: { tenderId: stored.tenderId }, actorUserId: null, occurredAt: now });
+        const stored = await this.tenders.updateStatus(
+          tender.tenderId,
+          "Closed",
+          { expectedStatus: before },
+        );
+        await this.events.record({
+          type: "tender.closed",
+          entityType: "tender",
+          entityId: stored.tenderId,
+          references: { tenderId: stored.tenderId },
+          actorUserId: null,
+          occurredAt: now,
+        });
         closed += 1;
       } catch {
         // changed by someone else in the meantime (or a stale read): the next run looks again
@@ -207,14 +257,36 @@ export class TenderManagementUseCase {
 
     const before = tender.status;
     tender.cancel();
-    const cancelled = await this.tenders.updateStatus(tender.tenderId, "Cancelled", { expectedStatus: before });
+    const cancelled = await this.tenders.updateStatus(
+      tender.tenderId,
+      "Cancelled",
+      { expectedStatus: before },
+    );
     // A tender that was never published has no audience: only a Published tender's cancellation is announced.
-    if (before === "Published") await this.#announce("tender.cancelled", cancelled.tenderId, caller.user.userId, now);
+    if (before === "Published")
+      await this.#announce(
+        "tender.cancelled",
+        cancelled.tenderId,
+        caller.user.userId,
+        now,
+      );
     return toTenderDto(cancelled, now);
   }
 
-  async #announce(type: "tender.published" | "tender.closed" | "tender.cancelled", tenderId: string, actorUserId: string, occurredAt: Date): Promise<void> {
-    await this.events.record({ type, entityType: "tender", entityId: tenderId, references: { tenderId }, actorUserId, occurredAt });
+  async #announce(
+    type: "tender.published" | "tender.closed" | "tender.cancelled",
+    tenderId: string,
+    actorUserId: string,
+    occurredAt: Date,
+  ): Promise<void> {
+    await this.events.record({
+      type,
+      entityType: "tender",
+      entityId: tenderId,
+      references: { tenderId },
+      actorUserId,
+      occurredAt,
+    });
   }
 
   /** Deletes a tender that was never published. Any other tender is kept (InvalidTenderStatusException). */
@@ -231,13 +303,20 @@ export class TenderManagementUseCase {
   async getTender(input: TenderActionInput): Promise<TenderDto> {
     const now = this.clock();
     const caller = await this.authorize(input?.actingUserId, "get");
-    if (caller.user.roleName === "Evaluation Committee") return this.getAssignedTender(caller.user.userId, input.tenderId, now);
+    if (caller.user.roleName === "Evaluation Committee")
+      return this.getAssignedTender(caller.user.userId, input.tenderId, now);
     const scope = readScope(caller.user);
 
     const tender = await this.load(input.tenderId);
     // Out of scope looks exactly like "does not exist", so a tender's existence is not revealed.
-    if (scope.statuses && !scope.statuses.includes(tender.status)) throw new TenderNotFoundException();
-    if (scope.brokerId !== null && tender.brokerId !== scope.brokerId && !(await isApproverOf(this.authorities, tender.tenderId, scope.brokerId))) throw new TenderNotFoundException();
+    if (scope.statuses && !scope.statuses.includes(tender.status))
+      throw new TenderNotFoundException();
+    if (
+      scope.brokerId !== null &&
+      tender.brokerId !== scope.brokerId &&
+      !(await isApproverOf(this.authorities, tender.tenderId, scope.brokerId))
+    )
+      throw new TenderNotFoundException();
     return toTenderDto(tender, now);
   }
 
@@ -245,11 +324,23 @@ export class TenderManagementUseCase {
    * Stage 10.1 (decision 6, Committee): a member may read ONE tender only while holding an Active assignment on it with no declared conflict.
    * Anything else looks like "does not exist". Read-only; lists, changes and every other tender stay refused.
    */
-  private async getAssignedTender(userId: string, tenderId: string, now: Date): Promise<TenderDto> {
+  private async getAssignedTender(
+    userId: string,
+    tenderId: string,
+    now: Date,
+  ): Promise<TenderDto> {
     if (!this.assignments) throw new UnauthorizedAccessException();
     const tender = await this.load(tenderId);
-    const a = await this.assignments.findByTenderAndEvaluator(tender.tenderId, userId);
-    if (a === null || a.status !== "Active" || a.toJSON().declaration?.hasConflict === true) throw new TenderNotFoundException();
+    const a = await this.assignments.findByTenderAndEvaluator(
+      tender.tenderId,
+      userId,
+    );
+    if (
+      a === null ||
+      a.status !== "Active" ||
+      a.toJSON().declaration?.hasConflict === true
+    )
+      throw new TenderNotFoundException();
     return toTenderDto(tender, now);
   }
 
@@ -271,7 +362,9 @@ export class TenderManagementUseCase {
     let statuses = query.statuses;
     if (scope.statuses) {
       const allowed = scope.statuses;
-      statuses = statuses ? statuses.filter((status) => allowed.includes(status)) : [...allowed];
+      statuses = statuses
+        ? statuses.filter((status) => allowed.includes(status))
+        : [...allowed];
       if (statuses.length === 0) return empty;
     }
     // A broker is always limited to their own tenders; asking for another broker's tenders finds nothing.
@@ -281,6 +374,38 @@ export class TenderManagementUseCase {
       brokerId = scope.brokerId;
     }
 
+    if (scope.brokerId !== null && this.authorities) {
+      const [owned, assigned] = await Promise.all([
+        this.tenders.findAll({
+          status: statuses ?? undefined,
+          brokerId: brokerId ?? undefined,
+          category: query.category ?? undefined,
+          limit: 500,
+          skip: 0,
+        }),
+        this.#tendersAssignedForApproval(
+          scope.brokerId,
+          statuses ?? undefined,
+          query.category ?? undefined,
+          now,
+        ),
+      ]);
+      const byId = new Map<string, Tender>();
+      for (const t of [...owned, ...assigned]) byId.set(t.tenderId, t);
+      const merged = [...byId.values()].sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() ||
+          a.tenderId.localeCompare(b.tenderId),
+      );
+      return {
+        tenders: merged
+          .slice(query.skip, query.skip + query.limit)
+          .map((tender) => toTenderDto(tender, now)),
+        limit: query.limit,
+        skip: query.skip,
+      };
+    }
+
     const found = await this.tenders.findAll({
       status: statuses ?? undefined,
       brokerId: brokerId ?? undefined,
@@ -288,37 +413,88 @@ export class TenderManagementUseCase {
       limit: query.limit,
       skip: query.skip,
     });
-    return { tenders: found.map((tender) => toTenderDto(tender, now)), limit: query.limit, skip: query.skip };
+    return {
+      tenders: found.map((tender) => toTenderDto(tender, now)),
+      limit: query.limit,
+      skip: query.skip,
+    };
   }
 
-  private authorize(actingUserId: string, operation: keyof typeof TENDER_OPERATION_PERMISSIONS) {
-    return this.authorization.execute({ userId: actingUserId, permission: TENDER_OPERATION_PERMISSIONS[operation] });
+  async #tendersAssignedForApproval(
+    userId: string,
+    statuses: readonly TenderStatus[] | undefined,
+    category: string | undefined,
+    now: Date,
+  ): Promise<Tender[]> {
+    if (!this.authorities) return [];
+    const authorities = (
+      await this.authorities.findAll({
+        userId,
+        status: "Active",
+        limit: 500,
+        skip: 0,
+      })
+    ).filter((a) => a.isEffective(now));
+    const tenders = await Promise.all(
+      authorities.map((a) => this.tenders.findById(a.tenderId)),
+    );
+    return tenders.filter(
+      (t): t is Tender =>
+        t !== null &&
+        (statuses === undefined || statuses.includes(t.status)) &&
+        (category === undefined || t.category === category),
+    );
+  }
+
+  private authorize(
+    actingUserId: string,
+    operation: keyof typeof TENDER_OPERATION_PERMISSIONS,
+  ) {
+    return this.authorization.execute({
+      userId: actingUserId,
+      permission: TENDER_OPERATION_PERMISSIONS[operation],
+    });
   }
 
   /** Loads a tender. An id that is not a non-empty text can never match, so it is not passed to storage at all. */
   private async load(tenderId: unknown): Promise<Tender> {
-    if (typeof tenderId !== "string" || tenderId.trim() === "") throw new TenderNotFoundException();
+    if (typeof tenderId !== "string" || tenderId.trim() === "")
+      throw new TenderNotFoundException();
     const tender = await this.tenders.findById(tenderId);
     if (tender === null) throw new TenderNotFoundException();
     return tender;
   }
 
-  private async resolveBrokerId(actingUserId: string, actingRoleName: string, requested: unknown): Promise<string> {
+  private async resolveBrokerId(
+    actingUserId: string,
+    actingRoleName: string,
+    requested: unknown,
+  ): Promise<string> {
     if (actingRoleName === "Procurement Broker") {
       if (requested !== undefined && requested !== actingUserId) {
-        throw new InvalidTenderDataException(["brokerId can only be set to another broker by an Administrator"]);
+        throw new InvalidTenderDataException([
+          "brokerId can only be set to another broker by an Administrator",
+        ]);
       }
       return actingUserId;
     }
 
     // An Administrator (or any other role holding tender:create) must name the responsible broker.
     if (typeof requested !== "string" || requested.trim() === "") {
-      throw new InvalidTenderDataException(["brokerId is required: name the responsible Procurement Broker"]);
+      throw new InvalidTenderDataException([
+        "brokerId is required: name the responsible Procurement Broker",
+      ]);
     }
     const user = await this.users.findById(requested);
     const role = user ? await this.roles.findById(user.roleId) : null;
-    if (!user || user.status !== "Active" || role?.roleName !== "Procurement Broker") {
-      throw new InvalidTenderDataException(["brokerId must identify an active Procurement Broker"]);
+    if (
+      !user ||
+      user.status !== "Active" ||
+      role?.roleName !== "Procurement Broker"
+    ) {
+      throw new InvalidTenderDataException([
+        "brokerId must identify an active Procurement Broker",
+      ]);
     }
     return user.userId;
   }
@@ -349,7 +525,10 @@ function readScope(user: { userId: string; roleName: string }): ReadScope {
 }
 
 /** The entity's validated values for exactly the fields the caller asked to change. */
-function valuesOf(tender: Tender, changes: UpdateTenderProps): UpdateTenderProps {
+function valuesOf(
+  tender: Tender,
+  changes: UpdateTenderProps,
+): UpdateTenderProps {
   const values: Record<string, unknown> = {};
   for (const field of Object.keys(changes) as Array<keyof UpdateTenderProps>) {
     if (changes[field] !== undefined) values[field] = tender[field];
@@ -361,8 +540,12 @@ function valuesOf(tender: Tender, changes: UpdateTenderProps): UpdateTenderProps
  * Ownership rule for every change to an existing tender. The role name comes from the stored user (via AuthorizeUseCase).
  * Administrators manage all tenders; a Procurement Broker manages only tenders whose brokerId is their own user id.
  */
-function assertMayManage(user: { userId: string; roleName: string }, tender: Tender): void {
+function assertMayManage(
+  user: { userId: string; roleName: string },
+  tender: Tender,
+): void {
   if (user.roleName === "Administrator") return;
-  if (user.roleName === "Procurement Broker" && tender.brokerId === user.userId) return;
+  if (user.roleName === "Procurement Broker" && tender.brokerId === user.userId)
+    return;
   throw new UnauthorizedAccessException();
 }

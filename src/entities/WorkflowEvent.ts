@@ -17,7 +17,7 @@ export const WORKFLOW_EVENT_TYPES = [
   "tender.published", "tender.closed", "tender.cancelled",
   "bid.submitted", "bid.withdrawn",
   "evaluation.report.completed", "evaluation.report.replaced",
-  "award.pending_approval", "award.approved", "award.rejected", "award.returned",
+  "award.pending_approval", "award.approved", "award.not_selected", "award.rejected", "award.returned",
   "reevaluation.initiated",
   "contract.created", "contract.activated", "contract.suspended", "contract.resumed", "contract.completed", "contract.terminated",
   "milestone.upcoming", "milestone.overdue",

@@ -5,6 +5,7 @@ import type { CommitteeAssignmentRepositoryInterface } from "@/interfaces/reposi
 import type { AwardApprovalAuthorityRepositoryInterface } from "@/interfaces/repositories/AwardApprovalAuthorityRepositoryInterface";
 import type { TenderRepositoryInterface } from "@/interfaces/repositories/TenderRepositoryInterface";
 import type { AuthorizeUseCase } from "@/usecases/authorization/AuthorizeUseCase";
+import type { AwardDecisionRepositoryInterface } from "@/interfaces/repositories/AwardDecisionRepositoryInterface";
 import { createAwardAccess } from "./awardAccess";
 
 const SCAN_CHUNK = 100;
@@ -16,8 +17,8 @@ const MAX_SCANNED = 5000;
  */
 export class ListAwardsUseCase {
   private readonly access;
-  constructor(authorization: AuthorizeUseCase, tenders: TenderRepositoryInterface, assignments: CommitteeAssignmentRepositoryInterface, private readonly awards: AwardRepositoryInterface, authorities?: AwardApprovalAuthorityRepositoryInterface) {
-    this.access = createAwardAccess(authorization, tenders, assignments, authorities);
+  constructor(authorization: AuthorizeUseCase, tenders: TenderRepositoryInterface, assignments: CommitteeAssignmentRepositoryInterface, private readonly awards: AwardRepositoryInterface, authorities?: AwardApprovalAuthorityRepositoryInterface, decisions?: AwardDecisionRepositoryInterface) {
+    this.access = createAwardAccess(authorization, tenders, assignments, authorities, decisions);
   }
 
   async execute(input: { actingUserId: string; tenderId?: string; selectedSupplierId?: string; status?: AwardStatus; limit?: number; skip?: number }) {

@@ -27,20 +27,28 @@ export class AssignAwardApprovalAuthorityUseCase {
     private readonly newId: () => string = generateId,
   ) {}
 
-  async execute(input: { actingUserId: string; userId: string; tenderId: string; expiresAt?: Date | null }) {
+  async execute(input: { actingUserId: string; userId?: string; userEmail?: string; tenderId: string; expiresAt?: Date | null }) {
     const actorId = await requireAuthorityAdministrator(this.users, this.roles, this.policy, input?.actingUserId);
-    const ids = (["userId", "tenderId"] as const).filter((k) => typeof input[k] !== "string" || !/^\S{1,100}$/.test(input[k]));
-    if (ids.length > 0) throw new InvalidAwardAuthorityDataException(ids.map((k) => `${k} is required`));
+    const tenderId = typeof input.tenderId === "string" ? input.tenderId.trim() : "";
+    const userId = typeof input.userId === "string" ? input.userId.trim() : "";
+    const userEmail = typeof input.userEmail === "string" ? input.userEmail.trim().toLowerCase() : "";
+    const missing: string[] = [];
+    if (!tenderId) missing.push("tenderId is required");
+    if (!userId && !userEmail) missing.push("userId or userEmail is required");
+    if (userId && userEmail) missing.push("provide either userId or userEmail");
+    if (missing.length > 0) throw new InvalidAwardAuthorityDataException(missing);
+    if ((userId && !/^\S{1,100}$/.test(userId)) || (userEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail))) throw new InvalidAwardAuthorityDataException(["the official identifier is not valid"]);
 
-    const official = await this.users.findById(input.userId);
-    if (official === null) throw new InvalidAwardAuthorityDataException(["the official does not exist"]);
+    const official = userEmail ? await this.users.findByEmail(userEmail) : await this.users.findById(userId);
+    if (official === null) throw new InvalidAwardAuthorityDataException([userEmail ? "no user was found for that email" : "the official does not exist"]);
     if (!official.isActive()) throw new InvalidAwardAuthorityDataException(["the official's account is not active"]);
     const role = await this.roles.findById(official.roleId);
     if (role === null || role.roleName === "Supplier") throw new InvalidAwardAuthorityDataException(["this user cannot hold award approval authority"]);
-    if ((await this.tenders.findById(input.tenderId)) === null) throw new InvalidAwardAuthorityDataException(["the scope is invalid: the tender does not exist"]);
+    if ((await this.tenders.findById(tenderId)) === null) throw new InvalidAwardAuthorityDataException(["the scope is invalid: the tender does not exist"]);
 
-    if ((await this.authorities.findActiveByUserAndTender(official.userId, input.tenderId)) !== null) throw new DuplicateAwardAuthorityException();
-    const authority = AwardApprovalAuthority.assign({ authorityId: this.newId(), userId: official.userId, tenderId: input.tenderId, assignedBy: actorId, now: this.now(), expiresAt: input.expiresAt });
-    return (await this.authorities.create(authority)).toJSON(this.now()); // the unique active key settles any race
+    if ((await this.authorities.findActiveByUserAndTender(official.userId, tenderId)) !== null) throw new DuplicateAwardAuthorityException();
+    const authority = AwardApprovalAuthority.assign({ authorityId: this.newId(), userId: official.userId, tenderId, assignedBy: actorId, now: this.now(), expiresAt: input.expiresAt });
+    const created = await this.authorities.create(authority); // the unique active key settles any race
+    return { ...created.toJSON(this.now()), userEmail: official.email, userFullName: official.fullName, userRoleName: role.roleName };
   }
 }
