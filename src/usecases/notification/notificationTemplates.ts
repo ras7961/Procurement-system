@@ -31,7 +31,7 @@ export const NOTIFICATION_TEXT: Readonly<Record<WorkflowEventType, { title: stri
   "committee.assignment_changed": { title: "Evaluation assignment changed", message: "The deadline or terms of one of your evaluation assignments have changed." },
   "committee.assignment_removed": { title: "Evaluation assignment removed", message: "You have been removed from an evaluation committee." },
   "committee.deadline_approaching": { title: "Evaluation deadline approaching", message: "An evaluation you are assigned to is due soon." },
-  "account.login": { title: "New sign-in", message: "You signed in to your account. If this was not you, change your password and tell an administrator." },
+  "account.daily_summary": { title: "Daily briefing", message: "Your daily briefing: " },
   "account.password_changed": { title: "Password changed", message: "The password of your account was changed. If this was not you, tell an administrator at once." },
   "committee.collective_ready": { title: "Collective evaluation ready", message: "All individual evaluations are complete; the collective evaluation can begin." },
 };

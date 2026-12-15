@@ -46,15 +46,26 @@ import {
  *     The ODD only says updates are allowed "before the applicable deadline", which is what is implemented.
  */
 
-export const TENDER_STATUSES = ["Draft", "Published", "Closed", "Awarded", "Cancelled"] as const;
+export const TENDER_STATUSES = [
+  "Draft",
+  "Published",
+  "Closed",
+  "Awarded",
+  "Cancelled",
+] as const;
 export type TenderStatus = (typeof TENDER_STATUSES)[number];
 
 export function isTenderStatus(value: unknown): value is TenderStatus {
-  return typeof value === "string" && (TENDER_STATUSES as readonly string[]).includes(value);
+  return (
+    typeof value === "string" &&
+    (TENDER_STATUSES as readonly string[]).includes(value)
+  );
 }
 
 /** Allowed status changes. Staying in the same status is always a harmless no-op. */
-export const TENDER_STATUS_TRANSITIONS: Readonly<Record<TenderStatus, readonly TenderStatus[]>> = {
+export const TENDER_STATUS_TRANSITIONS: Readonly<
+  Record<TenderStatus, readonly TenderStatus[]>
+> = {
   Draft: ["Published", "Cancelled"],
   Published: ["Closed", "Cancelled"],
   Closed: ["Awarded"],
@@ -63,7 +74,10 @@ export const TENDER_STATUS_TRANSITIONS: Readonly<Record<TenderStatus, readonly T
 };
 
 /** Statuses in which tender information may still be changed (ODD updateTender). */
-export const EDITABLE_TENDER_STATUSES: readonly TenderStatus[] = ["Draft", "Published"];
+export const EDITABLE_TENDER_STATUSES: readonly TenderStatus[] = [
+  "Draft",
+  "Published",
+];
 /** Only a tender that was never published can be deleted; every other tender is kept as a record. */
 export const DELETABLE_TENDER_STATUSES: readonly TenderStatus[] = ["Draft"];
 
@@ -201,8 +215,12 @@ export class Tender {
     const data = readTenderData({ ...props }, issues);
     if (data) {
       // A stored tender must be consistent: only a Draft has no publication date (a Cancelled one may or may not).
-      if (data.status === "Draft" && data.publicationDate !== null) issues.push("a Draft tender cannot have a publicationDate");
-      if (["Published", "Closed", "Awarded"].includes(data.status) && data.publicationDate === null) {
+      if (data.status === "Draft" && data.publicationDate !== null)
+        issues.push("a Draft tender cannot have a publicationDate");
+      if (
+        ["Published", "Closed", "Awarded"].includes(data.status) &&
+        data.publicationDate === null
+      ) {
         issues.push(`a ${data.status} tender must have a publicationDate`);
       }
     }
@@ -210,7 +228,8 @@ export class Tender {
   }
 
   static #build(data: ValidTenderData | null, issues: string[]): Tender {
-    if (issues.length > 0 || data === null) throw new InvalidTenderDataException(issues);
+    if (issues.length > 0 || data === null)
+      throw new InvalidTenderDataException(issues);
     return new Tender(data);
   }
 
@@ -236,7 +255,9 @@ export class Tender {
     return [...this.#evaluationCriteria];
   }
   get publicationDate(): Date | null {
-    return this.#publicationDate ? new Date(this.#publicationDate.getTime()) : null;
+    return this.#publicationDate
+      ? new Date(this.#publicationDate.getTime())
+      : null;
   }
   get submissionDeadline(): Date {
     return new Date(this.#submissionDeadline.getTime());
@@ -252,12 +273,18 @@ export class Tender {
   }
 
   canTransitionTo(next: TenderStatus): boolean {
-    return next === this.#status || TENDER_STATUS_TRANSITIONS[this.#status].includes(next);
+    return (
+      next === this.#status ||
+      TENDER_STATUS_TRANSITIONS[this.#status].includes(next)
+    );
   }
 
   /** True while suppliers may submit bids: Published and the deadline has not been reached. */
   isOpenForSubmissions(now: Date = new Date()): boolean {
-    return this.#status === "Published" && now.getTime() < this.#submissionDeadline.getTime();
+    return (
+      this.#status === "Published" &&
+      now.getTime() < this.#submissionDeadline.getTime()
+    );
   }
 
   /** ODD updateTender(). Draft, or Published before the deadline. Changes nothing when it throws. */
@@ -265,11 +292,15 @@ export class Tender {
     this.#assertEditable("update tender", now);
 
     const issues: string[] = [];
-    const provided = UPDATABLE_FIELDS.filter((field) => changes?.[field] !== undefined);
+    const provided = UPDATABLE_FIELDS.filter(
+      (field) => changes?.[field] !== undefined,
+    );
     for (const key of Object.keys(changes ?? {})) {
-      if (!(UPDATABLE_FIELDS as readonly string[]).includes(key)) issues.push(`${key} cannot be changed`);
+      if (!(UPDATABLE_FIELDS as readonly string[]).includes(key))
+        issues.push(`${key} cannot be changed`);
     }
-    if (provided.length === 0 && issues.length === 0) issues.push("at least one field to update is required");
+    if (provided.length === 0 && issues.length === 0)
+      issues.push("at least one field to update is required");
 
     const next = {
       title: this.#title,
@@ -280,24 +311,61 @@ export class Tender {
       evaluationCriteria: this.#evaluationCriteria,
       submissionDeadline: this.#submissionDeadline,
     };
-    if (changes?.title !== undefined) next.title = readText(changes.title, "title", TENDER_TITLE_MAX_LENGTH, issues);
+    if (changes?.title !== undefined)
+      next.title = readText(
+        changes.title,
+        "title",
+        TENDER_TITLE_MAX_LENGTH,
+        issues,
+      );
     if (changes?.description !== undefined) {
-      next.description = readText(changes.description, "description", TENDER_DESCRIPTION_MAX_LENGTH, issues);
+      next.description = readText(
+        changes.description,
+        "description",
+        TENDER_DESCRIPTION_MAX_LENGTH,
+        issues,
+      );
     }
-    if (changes?.category !== undefined) next.category = readText(changes.category, "category", TENDER_CATEGORY_MAX_LENGTH, issues);
-    if (changes?.estimatedBudget !== undefined) next.estimatedBudget = readBudget(changes.estimatedBudget, issues);
-    if (changes?.requirements !== undefined) next.requirements = readList(changes.requirements, "requirements", issues);
+    if (changes?.category !== undefined)
+      next.category = readText(
+        changes.category,
+        "category",
+        TENDER_CATEGORY_MAX_LENGTH,
+        issues,
+      );
+    if (changes?.estimatedBudget !== undefined)
+      next.estimatedBudget = readBudget(changes.estimatedBudget, issues);
+    if (changes?.requirements !== undefined)
+      next.requirements = readList(
+        changes.requirements,
+        "requirements",
+        issues,
+      );
     if (changes?.evaluationCriteria !== undefined) {
-      next.evaluationCriteria = readList(changes.evaluationCriteria, "evaluationCriteria", issues);
+      next.evaluationCriteria = readList(
+        changes.evaluationCriteria,
+        "evaluationCriteria",
+        issues,
+      );
     }
     if (changes?.submissionDeadline !== undefined) {
-      next.submissionDeadline = readDate(changes.submissionDeadline, "submissionDeadline", issues);
-      if (!Number.isNaN(next.submissionDeadline.getTime()) && next.submissionDeadline.getTime() <= now.getTime()) {
+      next.submissionDeadline = readDate(
+        changes.submissionDeadline,
+        "submissionDeadline",
+        issues,
+      );
+      if (
+        !Number.isNaN(next.submissionDeadline.getTime()) &&
+        next.submissionDeadline.getTime() <= now.getTime()
+      ) {
         issues.push("submissionDeadline must be in the future");
       }
     }
     // A published tender must stay complete: suppliers are already looking at it.
-    if (this.#status === "Published") issues.push(...completenessIssues(next.requirements, next.evaluationCriteria));
+    if (this.#status === "Published")
+      issues.push(
+        ...completenessIssues(next.requirements, next.evaluationCriteria),
+      );
     if (issues.length > 0) throw new InvalidTenderDataException(issues);
 
     this.#title = next.title;
@@ -313,17 +381,25 @@ export class Tender {
   addRequirement(requirement: string, now: Date = new Date()): void {
     this.#assertEditable("add requirement", now);
     const issues: string[] = [];
-    const next = readList([...this.#requirements, requirement], "requirements", issues);
+    const next = readList(
+      [...this.#requirements, requirement],
+      "requirements",
+      issues,
+    );
     if (issues.length > 0) throw new InvalidTenderDataException(issues);
     this.#requirements = next;
   }
 
   /** ODD setEvaluationCriteria(). Replaces the whole list. Same rules as updateTender(). */
-  setEvaluationCriteria(criteria: readonly string[], now: Date = new Date()): void {
+  setEvaluationCriteria(
+    criteria: readonly string[],
+    now: Date = new Date(),
+  ): void {
     this.#assertEditable("set evaluation criteria", now);
     const issues: string[] = [];
     const next = readList(criteria, "evaluationCriteria", issues);
-    if (this.#status === "Published" && next.length === 0) issues.push("a published tender needs at least one evaluation criterion");
+    if (this.#status === "Published" && next.length === 0)
+      issues.push("a published tender needs at least one evaluation criterion");
     if (issues.length > 0) throw new InvalidTenderDataException(issues);
     this.#evaluationCriteria = next;
   }
@@ -334,9 +410,14 @@ export class Tender {
    * rule is an assumption). Sets the publication date to `now`.
    */
   publish(now: Date = new Date()): void {
-    if (this.#status !== "Draft") throw new InvalidTenderStatusException(this.#status, "publish");
-    if (this.#submissionDeadline.getTime() <= now.getTime()) throw new DeadlineExpiredException("publish");
-    const issues = completenessIssues(this.#requirements, this.#evaluationCriteria);
+    if (this.#status !== "Draft")
+      throw new InvalidTenderStatusException(this.#status, "publish");
+    if (this.#submissionDeadline.getTime() <= now.getTime())
+      throw new DeadlineExpiredException("publish");
+    const issues = completenessIssues(
+      this.#requirements,
+      this.#evaluationCriteria,
+    );
     if (issues.length > 0) throw new InvalidTenderDataException(issues);
 
     this.#status = "Published";
@@ -348,8 +429,12 @@ export class Tender {
    * passes `early: true`, which the use case may do only for an authorized user.
    */
   close(now: Date = new Date(), options: { early?: boolean } = {}): void {
-    if (this.#status !== "Published") throw new InvalidTenderStatusException(this.#status, "close");
-    if (now.getTime() < this.#submissionDeadline.getTime() && options.early !== true) {
+    if (this.#status !== "Published")
+      throw new InvalidTenderStatusException(this.#status, "close");
+    if (
+      now.getTime() < this.#submissionDeadline.getTime() &&
+      options.early !== true
+    ) {
       throw new TenderDeadlineNotReachedException();
     }
     this.#status = "Closed";
@@ -365,7 +450,8 @@ export class Tender {
 
   /** Throws InvalidTenderStatusException unless the tender may be deleted (only a Draft). */
   assertDeletable(): void {
-    if (!DELETABLE_TENDER_STATUSES.includes(this.#status)) throw new InvalidTenderStatusException(this.#status, "delete");
+    if (!DELETABLE_TENDER_STATUSES.includes(this.#status))
+      throw new InvalidTenderStatusException(this.#status, "delete");
   }
 
   toJSON(): {
@@ -390,7 +476,9 @@ export class Tender {
       estimatedBudget: this.#estimatedBudget,
       requirements: [...this.#requirements],
       evaluationCriteria: [...this.#evaluationCriteria],
-      publicationDate: this.#publicationDate ? this.#publicationDate.toISOString() : null,
+      publicationDate: this.#publicationDate
+        ? this.#publicationDate.toISOString()
+        : null,
       submissionDeadline: this.#submissionDeadline.toISOString(),
       status: this.#status,
       brokerId: this.#brokerId,
@@ -399,9 +487,13 @@ export class Tender {
   }
 
   #assertEditable(operation: string, now: Date): void {
-    if (!EDITABLE_TENDER_STATUSES.includes(this.#status)) throw new InvalidTenderStatusException(this.#status, operation);
+    if (!EDITABLE_TENDER_STATUSES.includes(this.#status))
+      throw new InvalidTenderStatusException(this.#status, operation);
     // A Draft can always be fixed (including a deadline that has already passed); a Published tender cannot after its deadline.
-    if (this.#status === "Published" && now.getTime() >= this.#submissionDeadline.getTime()) {
+    if (
+      this.#status === "Published" &&
+      now.getTime() >= this.#submissionDeadline.getTime()
+    ) {
       throw new DeadlineExpiredException(operation);
     }
   }
@@ -431,13 +523,18 @@ export interface NormalizedTenderQuery {
 }
 
 /** Validates list filters and paging once, so every repository treats the same input the same way. */
-export function normalizeTenderQuery(input: TenderQueryInput = {}): NormalizedTenderQuery {
+export function normalizeTenderQuery(
+  input: TenderQueryInput = {},
+): NormalizedTenderQuery {
   const issues: string[] = [];
 
   let statuses: TenderStatus[] | null = null;
   if (input.status !== undefined) {
     const list = Array.isArray(input.status) ? input.status : [input.status];
-    if (list.length === 0 || !list.every(isTenderStatus)) issues.push(`status must be one or more of: ${TENDER_STATUSES.join(", ")}`);
+    if (list.length === 0 || !list.every(isTenderStatus))
+      issues.push(
+        `status must be one or more of: ${TENDER_STATUSES.join(", ")}`,
+      );
     else statuses = [...new Set(list)] as TenderStatus[];
   }
   const brokerId = readOptionalFilter(input.brokerId, "brokerId", issues);
@@ -445,13 +542,20 @@ export function normalizeTenderQuery(input: TenderQueryInput = {}): NormalizedTe
 
   let limit = DEFAULT_TENDER_PAGE_SIZE;
   if (input.limit !== undefined) {
-    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > MAX_TENDER_PAGE_SIZE) {
-      issues.push(`limit must be a whole number from 1 to ${MAX_TENDER_PAGE_SIZE}`);
+    if (
+      !Number.isInteger(input.limit) ||
+      input.limit < 1 ||
+      input.limit > MAX_TENDER_PAGE_SIZE
+    ) {
+      issues.push(
+        `limit must be a whole number from 1 to ${MAX_TENDER_PAGE_SIZE}`,
+      );
     } else limit = input.limit;
   }
   let skip = 0;
   if (input.skip !== undefined) {
-    if (!Number.isInteger(input.skip) || input.skip < 0) issues.push("skip must be a whole number of 0 or more");
+    if (!Number.isInteger(input.skip) || input.skip < 0)
+      issues.push("skip must be a whole number of 0 or more");
     else skip = input.skip;
   }
 
@@ -459,7 +563,11 @@ export function normalizeTenderQuery(input: TenderQueryInput = {}): NormalizedTe
   return { statuses, brokerId, category, limit, skip };
 }
 
-function readOptionalFilter(value: unknown, field: string, issues: string[]): string | null {
+function readOptionalFilter(
+  value: unknown,
+  field: string,
+  issues: string[],
+): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string" || value.trim() === "") {
     issues.push(`${field} must be a non-empty text`);
@@ -472,16 +580,37 @@ function readOptionalFilter(value: unknown, field: string, issues: string[]): st
 // Validation helpers. Each one collects problems into `issues` and returns a usable value.
 // ---------------------------------------------------------------------------------------------
 
-function readTenderData(raw: Record<string, unknown>, issues: string[]): ValidTenderData | null {
+function readTenderData(
+  raw: Record<string, unknown>,
+  issues: string[],
+): ValidTenderData | null {
   const tenderId = readId(raw.tenderId, "tenderId", issues);
   const brokerId = readId(raw.brokerId, "brokerId", issues);
   const title = readText(raw.title, "title", TENDER_TITLE_MAX_LENGTH, issues);
-  const description = readText(raw.description, "description", TENDER_DESCRIPTION_MAX_LENGTH, issues);
-  const category = readText(raw.category, "category", TENDER_CATEGORY_MAX_LENGTH, issues);
+  const description = readText(
+    raw.description,
+    "description",
+    TENDER_DESCRIPTION_MAX_LENGTH,
+    issues,
+  );
+  const category = readText(
+    raw.category,
+    "category",
+    TENDER_CATEGORY_MAX_LENGTH,
+    issues,
+  );
   const estimatedBudget = readBudget(raw.estimatedBudget, issues);
   const requirements = readList(raw.requirements, "requirements", issues);
-  const evaluationCriteria = readList(raw.evaluationCriteria, "evaluationCriteria", issues);
-  const submissionDeadline = readDate(raw.submissionDeadline, "submissionDeadline", issues);
+  const evaluationCriteria = readList(
+    raw.evaluationCriteria,
+    "evaluationCriteria",
+    issues,
+  );
+  const submissionDeadline = readDate(
+    raw.submissionDeadline,
+    "submissionDeadline",
+    issues,
+  );
   const createdAt = readDate(raw.createdAt, "createdAt", issues);
 
   let publicationDate: Date | null = null;
@@ -489,7 +618,8 @@ function readTenderData(raw: Record<string, unknown>, issues: string[]): ValidTe
     publicationDate = readDate(raw.publicationDate, "publicationDate", issues);
   }
 
-  if (!isTenderStatus(raw.status)) issues.push(`status must be one of: ${TENDER_STATUSES.join(", ")}`);
+  if (!isTenderStatus(raw.status))
+    issues.push(`status must be one of: ${TENDER_STATUSES.join(", ")}`);
 
   if (issues.length > 0) return null;
   return {
@@ -516,19 +646,27 @@ function readId(value: unknown, field: string, issues: string[]): string {
   return value;
 }
 
-function readText(value: unknown, field: string, maxLength: number, issues: string[]): string {
+function readText(
+  value: unknown,
+  field: string,
+  maxLength: number,
+  issues: string[],
+): string {
   if (typeof value !== "string" || value.trim() === "") {
     issues.push(`${field} is required`);
     return "";
   }
   const text = value.trim();
-  if (text.length > maxLength) issues.push(`${field} must be at most ${maxLength} characters`);
+  if (text.length > maxLength)
+    issues.push(`${field} must be at most ${maxLength} characters`);
   return text;
 }
 
 function readBudget(value: unknown, issues: string[]): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    issues.push("estimatedBudget must be a number greater than 0");
+    issues.push(
+      "estimatedBudget must be a number greater than 0 and without decimals,commas and currency symbols",
+    );
     return 0;
   }
   return value;
@@ -548,7 +686,8 @@ function readList(value: unknown, field: string, issues: string[]): string[] {
     issues.push(`${field} must be a list`);
     return [];
   }
-  if (value.length > TENDER_LIST_MAX_ITEMS) issues.push(`${field} can have at most ${TENDER_LIST_MAX_ITEMS} items`);
+  if (value.length > TENDER_LIST_MAX_ITEMS)
+    issues.push(`${field} can have at most ${TENDER_LIST_MAX_ITEMS} items`);
 
   const items: string[] = [];
   const seen = new Set<string>();
@@ -559,7 +698,9 @@ function readList(value: unknown, field: string, issues: string[]): string[] {
     }
     const item = entry.trim();
     if (item.length > TENDER_ITEM_MAX_LENGTH) {
-      issues.push(`every item of ${field} must be at most ${TENDER_ITEM_MAX_LENGTH} characters`);
+      issues.push(
+        `every item of ${field} must be at most ${TENDER_ITEM_MAX_LENGTH} characters`,
+      );
       continue;
     }
     const key = item.toLowerCase();
@@ -573,9 +714,14 @@ function readList(value: unknown, field: string, issues: string[]): string[] {
   return items;
 }
 
-function completenessIssues(requirements: readonly string[], criteria: readonly string[]): string[] {
+function completenessIssues(
+  requirements: readonly string[],
+  criteria: readonly string[],
+): string[] {
   const issues: string[] = [];
-  if (requirements.length === 0) issues.push("at least one requirement is required to publish");
-  if (criteria.length === 0) issues.push("at least one evaluation criterion is required to publish");
+  if (requirements.length === 0)
+    issues.push("at least one requirement is required to publish");
+  if (criteria.length === 0)
+    issues.push("at least one evaluation criterion is required to publish");
   return issues;
 }

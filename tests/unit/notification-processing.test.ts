@@ -59,14 +59,14 @@ describe("processing", () => {
     expect(world.notifications.items.size).toBe(1);
   });
 
-  it("an account.login event notifies the account owner (the actor) and nobody else, with fixed text", async () => {
+  it("an account.daily_summary event notifies the account owner (the actor) and nobody else, with fixed text", async () => {
     const s = await pendingBidEvent(); // seeds users; its own event is not what this checks
-    await world.recorder.record({ type: "account.login", entityType: "user", entityId: s.broker.userId, discriminator: "t1", actorUserId: s.broker.userId, occurredAt: TENDER_NOW });
+    await world.recorder.record({ type: "account.daily_summary", entityType: "user", entityId: s.broker.userId, discriminator: "2025-01-01", actorUserId: s.broker.userId, occurredAt: TENDER_NOW });
     await world.runner().run();
-    const mine = [...world.notifications.items.values()].map((n) => n.toJSON()).filter((n) => n.type === "account.login");
+    const mine = [...world.notifications.items.values()].map((n) => n.toJSON()).filter((n) => n.type === "account.daily_summary");
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ title: "New sign-in", relatedEntityType: "user" });
-    expect([...world.notifications.items.values()].find((n) => n.type === "account.login")!.recipientUserId).toBe(s.broker.userId);
+    expect(mine[0]).toMatchObject({ title: "Daily briefing", relatedEntityType: "user" });
+    expect([...world.notifications.items.values()].find((n) => n.type === "account.daily_summary")!.recipientUserId).toBe(s.broker.userId);
   });
 
   it("gives up after the attempt limit: Failed, with a code, for an operator", async () => {

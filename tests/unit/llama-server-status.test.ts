@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CONTEXT_TTL_MS, FAILURE_TTL_MS, HEALTH_TTL_MS, LlamaServerStatus } from "@/infrastructure/ai/LlamaServerStatus";
 import type { AISettings } from "@/infrastructure/configuration/EnvironmentConfiguration";
 
-const base: AISettings = { provider: "llama.cpp", enabled: true, baseUrl: "http://llama.test:8080", modelName: null, timeoutMs: 1000, maxOutputTokens: 512, probeTimeoutMs: 200, contextTokens: null };
+const base: AISettings = { provider: "llama.cpp", enabled: true, baseUrl: "http://llama.test:8080", modelName: null, timeoutMs: 1000, maxOutputTokens: 512, probeTimeoutMs: 200, contextTokens: null, translationTimeoutMs: 1000, translationMaxOutputTokens: 2048 };
 const json = (value: unknown, status = 200) => new Response(typeof value === "string" ? value : JSON.stringify(value), { status });
 
 /** A scripted fetch: `routes` maps a path to a handler; every call is recorded. */

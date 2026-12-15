@@ -45,7 +45,6 @@ export class LoginUseCase {
     private readonly now: () => Date = () => new Date(),
     /** Stage 16: told AFTER a successful sign-in so the owner gets a notification. Never throws, never changes the result. */
     private readonly events: WorkflowEventRecorderInterface = noWorkflowEvents,
-    private readonly newId: () => string = () => `${this.now().getTime()}-${Math.random().toString(36).slice(2, 10)}`,
   ) {}
 
   async execute(input: LoginInput): Promise<LoginResultDto> {
@@ -87,7 +86,8 @@ export class LoginUseCase {
     await this.attempts.reset(email);
     const issued = await this.tokens.issue({ userId: user.userId, roleId: role.roleId });
     const at = this.now();
-    await this.events.record({ type: "account.login", entityType: "user", entityId: user.userId, discriminator: this.newId(), actorUserId: user.userId, occurredAt: at });
+    // One daily briefing per account per day (the date is the idempotency discriminator); no per-sign-in notification is sent.
+    await this.events.record({ type: "account.daily_summary", entityType: "user", entityId: user.userId, discriminator: at.toISOString().slice(0, 10), actorUserId: user.userId, occurredAt: at });
     return { user: toUserResponse(user, role), token: issued.token, expiresAt: issued.expiresAt.toISOString() };
   }
 }

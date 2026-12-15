@@ -24,8 +24,8 @@ export const WORKFLOW_EVENT_TYPES = [
   // Stage 10.3A: Evaluation Committee workflow. "Report submitted" is the existing evaluation.report.completed.
   "committee.assigned", "committee.assignment_changed", "committee.assignment_removed", "committee.deadline_approaching",
   "committee.collective_ready",
-  // Stage 16: the account owner is told about sign-ins and password changes on their own account.
-  "account.login", "account.password_changed",
+  // Stage 16: the account owner is told about password changes; a daily task briefing replaces the per-sign-in notification.
+  "account.daily_summary", "account.password_changed",
 ] as const;
 export type WorkflowEventType = (typeof WORKFLOW_EVENT_TYPES)[number];
 

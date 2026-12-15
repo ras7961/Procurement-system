@@ -61,6 +61,8 @@ export const awardAuthorityAuditPlan: AuditPlan<AwardAuthorityController> = {
 };
 export const assistantAuditPlan: AuditPlan<AssistantController> = {
   ask: { action: "assistant.ask", entityType: "assistant" },
+  clearHistory: { action: "assistant.clear_history", entityType: "assistant" },
+  feedback: { action: "assistant.feedback", entityType: "assistant" },
 };
 export const complianceMatrixAuditPlan: AuditPlan<ComplianceMatrixController> = {
   saveReview: { action: "compliance_review.save", entityType: "bid", idArg: 0 },

@@ -9,7 +9,7 @@ import { catchAsyncError } from "../support/fixtures";
 const FRIENDLY = "The documents contain more information than the AI can process at once. Reduce the documents or try a smaller request.";
 const validContent = { summary: "S", observations: [], recommendation: null, riskLevel: null, confidence: null };
 const chat = () => new Response(JSON.stringify({ model: "m.gguf", choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(validContent) }, finish_reason: "stop" }] }), { status: 200 });
-const settings = (over: Partial<AISettings> = {}): AISettings => ({ provider: "llama.cpp", enabled: true, baseUrl: "http://llama.test:8080", modelName: null, timeoutMs: 1000, maxOutputTokens: 512, probeTimeoutMs: 500, contextTokens: null, ...over });
+const settings = (over: Partial<AISettings> = {}): AISettings => ({ provider: "llama.cpp", enabled: true, baseUrl: "http://llama.test:8080", modelName: null, timeoutMs: 1000, maxOutputTokens: 512, probeTimeoutMs: 500, contextTokens: null, translationTimeoutMs: 1000, translationMaxOutputTokens: 2048, ...over });
 
 interface World { ctx?: number | null; tokenize?: ((content: string) => number) | null; chatStatus?: number; chatBody?: unknown }
 function build(world: World, over: Partial<AISettings> = {}) {

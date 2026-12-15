@@ -155,15 +155,16 @@ Example: a supplier submits a bid with POST /api/bids.
     The AI runs on the organisation's own machine. The system talks to a local llama.cpp llama-server over HTTP. There is no cloud AI, no API key, and no Ollama in the code.
     Structure. Use cases depend on AIServiceInterface. The single implementation, LlamaServerAIServiceAdapter in src/infrastructure/ai, is the only code that knows about llama-server. It asks for temperature 0 and a JSON-shaped answer, applies timeouts and a size cap, and can be swapped for another model without changing a use case.
     Two features use it:
-    • Decision-support analyses (AIDecisionSupportUseCase): four types: Document Analysis, Bid Comparison, Compliance Check and Risk Assessment. Findings are marked as either an extracted fact or an AI observation. Each result is stored in aiAnalyses, labelled as a recommendation, and shown to staff who are entitled to the tender.
-    • The assistant chat (AssistantUseCase): a chat page that answers questions about the user's own role and records. The server keeps no conversation. The browser sends the last 6 messages, and the server treats them as untrusted context, never as evidence.
+    • Decision-support analyses (AIDecisionSupportUseCase): four types: Document Analysis, Bid Comparison, Compliance Check and Risk Assessment. Findings are marked as either an extracted fact or an AI observation. The system itself adds specific facts first (price comparison, median/spread, budget comparison, per-bid review checklist and criterion-keyword checks), capped at 25, alongside at most 35 model observations (60 findings in total). Each result is stored in aiAnalyses, labelled as a recommendation, and shown to staff who are entitled to the tender.
+    • The assistant chat (AssistantUseCase): a chat page that answers questions about the user's own role and records. It is grounded in a hand-written playbook of the real pages, buttons, preconditions and status changes for the caller's role, plus the caller's own inbox, unread notifications, pending awards, assignments, evaluation progress, overdue milestones, delay risk and price insights. Answers may include clickable next steps whose links are checked against an internal allow-list, and blockers. The browser sends the last 6 messages, and the server treats them as untrusted context, never as evidence. Each turn is saved for its owner for 90 days (clearable by the owner, rateable, removed by a TTL index); administrators see aggregate counts only. Saved turns do not retrain the model or change prompts.
     Guardrails:
     • The AI has no role and no permission. Nothing in the award or evaluation code accepts an AI result as a decision.
     • Output is validated before it is shown. Answers that name a winner or claim an award are rejected.
-    • The assistant builds its evidence from records the signed-in user may see. Other suppliers' prices are never placed in the prompt.
+    • The assistant builds its evidence from records the signed-in user may see. Other suppliers' prices are never placed in the prompt. A model cannot send the user to an invented or external link: only allow-listed internal routes survive.
+    • Assistant history is per user: the session decides the owner, only the owner can read, rate or clear it, and the administrator's feedback summary contains counts, never a user, question or answer.
     • Prompts are sized against the model's context before sending. A request that would not fit gets a clear AI_CONTEXT_TOO_LARGE error, not a silently shortened prompt.
     • /api/health reports the AI as available, unavailable or not_configured. It never changes the overall status, so the rest of the system keeps working when the model is down.
-    Settings (environment): LLAMA_SERVER_URL, LLAMA_MODEL_NAME, LLAMA_SERVER_TIMEOUT_MS, AI_ENABLED, AI_MAX_OUTPUT_TOKENS, AI_HEALTH_TIMEOUT_MS, LLAMA_CONTEXT_TOKENS.
+    Settings (environment): LLAMA_SERVER_URL, LLAMA_MODEL_NAME, LLAMA_SERVER_TIMEOUT_MS, AI_ENABLED, AI_MAX_OUTPUT_TOKENS, AI_HEALTH_TIMEOUT_MS, LLAMA_CONTEXT_TOKENS, AI_TRANSLATION_MAX_OUTPUT_TOKENS, AI_TRANSLATION_TIMEOUT_MS.
     Validation status. The plumbing and the guardrails are tested with a stand-in model that always answers one fixed sentence. No real language model has been validated yet, so answer quality, Amharic quality and speed are unknown. The Stage 24 kit is the way to measure them on a real model. Until it has been run, the AI must not be described as production-ready.
     Testing, quality and running the system
     Tests are in tests/. The architecture test reads every import and fails if a layer depends on one it must not.
@@ -212,6 +213,8 @@ Example: a supplier submits a bid with POST /api/bids.
     File
     Local AI setup
     AI_LLAMA_SERVER.md
+    Amharic translation of AI text
+    AI_AMHARIC_TRANSLATION.md
     Audit trail
     AUDIT_TRAIL.md
     Requirement traceability

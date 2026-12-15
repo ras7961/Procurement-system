@@ -41,6 +41,8 @@ Check the foundation: open <http://localhost:3000/api/health>. It returns `200` 
 | `AI_MAX_OUTPUT_TOKENS` | no | `2048` | Longest AI reply, 256 to 8192 |
 | `AI_HEALTH_TIMEOUT_MS` | no | `2000` | Short timeout for the quick llama-server probes (`/health`, `/props`, `/slots`, `/tokenize`), 200 to 10000 (Stage 22) |
 | `LLAMA_CONTEXT_TOKENS` | no | none | Optional: tokens ONE request may use, 512 to 2097152. Caps what the server reports and is the fallback when `/props` cannot be read (Stage 22) |
+| `AI_TRANSLATION_MAX_OUTPUT_TOKENS` | no | `8192` | Longest Amharic translation reply, 256 to 8192 (Stage 27). Amharic needs more tokens per character than English |
+| `AI_TRANSLATION_TIMEOUT_MS` | no | `60000` | Amharic translation timeout, 1000 to 300000 (Stage 27) |
 | `LOG_LEVEL` | no | `info` | `info`, `warn` or `error` |
 | `NODE_ENV` | no | `development` | Set by Next.js |
 
@@ -389,6 +391,11 @@ It needs `MONGODB_DEMO_URI`, `MONGODB_DEMO_DB_NAME` (`procurement_demo` or `proc
 
 ## AI follow-up questions (Stage 12)
 Reviewers can ask follow-up questions about a completed AI analysis. `npm run ai:smoke` checks a real llama-server. The adapter has not yet been run against a real llama-server in the build environment: see [docs/AI_LLAMA_SERVER.md](docs/AI_LLAMA_SERVER.md).
+
+## Grounded assistant, saved history and richer analyses (Stage 27)
+The assistant now answers from a hand-written playbook of the real pages, buttons, preconditions and status changes for the caller's role, plus the caller's own work inbox, unread notifications, pending awards, assignments, evaluation progress, overdue milestones, delay risk and price insights. Answers can include clickable next steps whose links must match an internal allow-list, and blockers. Decision-support analyses start from deterministic facts (price comparison, median/spread, budget comparison, per-bid review checklist and criterion checks) before the model adds observations.
+
+Each assistant turn is saved for its owner for 90 days and can be rated or cleared; administrators see counts only. Endpoints: `GET`/`DELETE /api/assistant/history`, `POST /api/assistant/feedback`, `GET /api/assistant/feedback/summary`. The AI stays advisory and cannot score, rank, approve or award. Full behaviour, safety rules and limits: [docs/STAGE27_AI_ASSISTANT_GROUNDING.md](docs/STAGE27_AI_ASSISTANT_GROUNDING.md). Amharic translation: [docs/AI_AMHARIC_TRANSLATION.md](docs/AI_AMHARIC_TRANSLATION.md).
 
 ## Audit trail (Stage 13)
 Administrators can review an append-only audit log at `/audit`. See [docs/AUDIT_TRAIL.md](docs/AUDIT_TRAIL.md) for what is recorded, how it is wired and its limits.

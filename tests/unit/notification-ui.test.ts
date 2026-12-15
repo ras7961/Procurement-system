@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import { NotificationBellView } from "@/presentation/notifications/NotificationBellView";
 import { NotificationListView, type NotificationListViewProps } from "@/presentation/notifications/NotificationListView";
 import { loadNotifications, loadUnreadCount, markAllNotificationsRead, markNotificationRead, type FetchLike } from "@/presentation/notifications/notificationsClient";
-import { formatUnreadBadge, notificationHref, screenFromResponse, withAllRead, withItemRead, type NotificationItem } from "@/presentation/notifications/notificationView";
+import { formatUnreadBadge, notificationHref, screenFromResponse, splitByRead, type NotificationItem } from "@/presentation/notifications/notificationView";
 
 // UI tests WITHOUT a browser: the components are pure functions of their state and are rendered to static HTML; the client and view logic are
 // driven with a fake fetch. There is no DOM, so click behaviour is covered by the handlers' logic (below), not by simulated clicks.
 const item = (over: Partial<NotificationItem> = {}): NotificationItem => ({ notificationId: "n1", type: "bid.submitted", relatedEntityType: "bid", relatedEntityId: "b1", title: "Bid submitted", message: "A bid was submitted on one of your tenders.", createdAt: "2026-01-01T00:00:00.000Z", read: false, readAt: null, ...over });
 const noop = () => undefined;
-const view = (screen: NotificationListViewProps["screen"], actionError: string | null = null) => renderToStaticMarkup(createElement(NotificationListView, { screen, actionError, onRetry: noop, onMarkOne: noop, onLoadMore: noop }));
+const view = (screen: NotificationListViewProps["screen"]) => renderToStaticMarkup(createElement(NotificationListView, { screen, onRetry: noop, onLoadMore: noop }));
 const respond = (status: number, body: unknown): FetchLike => async () => new Response(JSON.stringify(body), { status });
 
 describe("unread badge", () => {
@@ -50,22 +50,19 @@ describe("screen states", () => {
     expect(error).toContain("Retry");
     expect(view({ kind: "empty" })).toContain("You have no notifications.");
   });
-  it("a list shows unread markers, 'Mark as read' only on unread items, View marks unread as read on click, and Load more only with a cursor", () => {
-    const html = view({ kind: "list", unreadCount: 1, nextCursor: "abc", items: [item(), item({ notificationId: "n2", read: true, title: "Read one" })] });
-    expect(html.match(/Mark as read/g)).toHaveLength(1);
+  it("shows unread items first, separates them from read items with the red mark, and offers no manual marking", () => {
+    const html = view({ kind: "list", unreadCount: 1, nextCursor: "abc", items: [item({ notificationId: "seen", read: true, title: "Read one" }), item({ notificationId: "new", title: "New one" })] });
+    expect(html).not.toContain("Mark as read");
     expect(html).not.toContain("Mark all as read");
     expect(html).toContain('aria-label="unread"');
     expect(html).toContain('href="/bids/b1"');
     expect(html).toContain("Load more");
+    expect(html).toContain("2px solid var(--danger)");
+    expect(html.indexOf("New one")).toBeLessThan(html.indexOf("Read one"));
+    // Only one group (all read): no separator, and no load-more without a cursor.
     const allRead = view({ kind: "list", unreadCount: 0, nextCursor: null, items: [item({ read: true })] });
-    expect(allRead).not.toContain("Mark all as read");
+    expect(allRead).not.toContain("2px solid var(--danger)");
     expect(allRead).not.toContain("Load more");
-    expect(allRead).not.toContain("Mark as read");
-  });
-  it("an action error is shown without hiding the list", () => {
-    const html = view({ kind: "list", unreadCount: 1, nextCursor: null, items: [item()] }, "The notification could not be marked as read. Please try again.");
-    expect(html).toContain("could not be marked as read");
-    expect(html).toContain("Bid submitted");
   });
   it("renders text as text: markup in a title is escaped, never executed", () => {
     const html = view({ kind: "list", unreadCount: 1, nextCursor: null, items: [item({ title: "<img src=x onerror=alert(1)>" })] });
@@ -87,12 +84,11 @@ describe("response handling", () => {
     expect(screenFromResponse(200, { success: true, data: { notifications: [], nextCursor: null, unreadCount: 0 } })).toEqual({ kind: "empty" });
     expect(screenFromResponse(200, { success: true, data: { notifications: [item()], nextCursor: "c", unreadCount: 4 } })).toMatchObject({ kind: "list", nextCursor: "c", unreadCount: 4 });
   });
-  it("marking read updates one item and the count; marking all updates every item", () => {
-    const list = { kind: "list" as const, unreadCount: 2, nextCursor: null, items: [item(), item({ notificationId: "n2" })] };
-    const one = withItemRead(list, "n1", 1);
-    expect(one).toMatchObject({ unreadCount: 1, items: [{ read: true }, { read: false }] });
-    expect(withAllRead(list, 0)).toMatchObject({ unreadCount: 0, items: [{ read: true }, { read: true }] });
-    expect(withItemRead({ kind: "empty" }, "n1", 0)).toEqual({ kind: "empty" });
+  it("splits a loaded list into unread-first groups while keeping each group's order", () => {
+    const items = [item({ notificationId: "a" }), item({ notificationId: "b", read: true }), item({ notificationId: "c" })];
+    const { unread, read } = splitByRead(items);
+    expect(unread.map((n) => n.notificationId)).toEqual(["a", "c"]);
+    expect(read.map((n) => n.notificationId)).toEqual(["b"]);
   });
 });
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import type { ReactNode } from "react";
 import { AppHeader } from "@/presentation/shell/AppHeader";
+import { AssistantSidebar } from "@/presentation/assistant/AssistantSidebar";
 
 export const metadata: Metadata = {
   title: "Procurement System",
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         )}
         <AppHeader />
         {children}
+        <AssistantSidebar />
       </body>
     </html>
   );

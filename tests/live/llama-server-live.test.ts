@@ -26,7 +26,7 @@ const TIMEOUT = Number(process.env.LLAMA_LIVE_TIMEOUT_MS ?? 120_000);
 const CONCURRENCY = Number(process.env.LLAMA_LIVE_CONCURRENCY ?? 4);
 const REPORT = process.env.LLAMA_LIVE_REPORT ?? path.join(process.cwd(), "tmp", "live-llama-results.json");
 
-const settings = (overrides: Partial<AISettings> = {}): AISettings => ({ provider: "llama.cpp", enabled: true, baseUrl: URL_ ?? null, modelName: null, timeoutMs: TIMEOUT, maxOutputTokens: 512, probeTimeoutMs: 2000, contextTokens: null, ...overrides });
+const settings = (overrides: Partial<AISettings> = {}): AISettings => ({ provider: "llama.cpp", enabled: true, baseUrl: URL_ ?? null, modelName: null, timeoutMs: TIMEOUT, maxOutputTokens: 512, probeTimeoutMs: 2000, contextTokens: null, translationTimeoutMs: TIMEOUT, translationMaxOutputTokens: 2048, ...overrides });
 const SECRET_TEXT = "CONFIDENTIAL-BID-TEXT-7731";
 const request = {
   sources: [

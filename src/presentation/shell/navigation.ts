@@ -5,7 +5,7 @@
 export type RoleName = "Administrator" | "Procurement Broker" | "Supplier" | "Evaluation Committee";
 export interface NavItem { href: string; label: string }
 
-const common: NavItem[] = [{ href: "/dashboard", label: "Dashboard" }, { href: "/assistant", label: "AI assistant" }];
+const common: NavItem[] = [{ href: "/dashboard", label: "Dashboard" }];
 const byRole: Record<RoleName, NavItem[]> = {
   Administrator: [{ href: "/requests", label: "Requests" }, { href: "/tenders", label: "Tenders" }, { href: "/suppliers", label: "Suppliers" }, { href: "/awards", label: "Awards" }, { href: "/users", label: "Users" }, { href: "/authority", label: "Award authority" }, { href: "/contracts", label: "Contracts" }, { href: "/insights/delay-risk", label: "Delay risk" }, { href: "/audit", label: "Audit log" }, { href: "/reports", label: "Reports" }],
   "Procurement Broker": [{ href: "/requests", label: "Requests" }, { href: "/tenders", label: "Tenders" }, { href: "/suppliers", label: "Suppliers" }, { href: "/awards", label: "Awards" }, { href: "/contracts", label: "Contracts" }, { href: "/insights/delay-risk", label: "Delay risk" }],

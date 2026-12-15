@@ -52,13 +52,40 @@ const FindingList = ({ items }: { items: Finding[] }) => (
   <ul className="findings">{sortFindings(items).map((f, i) => <li key={i} className={`finding finding-${f.severity}`}><span><strong className={`sev sev-${f.severity}`}>{f.severity}</strong> · {f.category}: {f.statement}</span>{f.sources.length > 0 && <small> (sources: {f.sources.map(sourceLabel).join("; ")})</small>}</li>)}</ul>
 );
 
+interface AnalysisAmharic {
+  summary: string | null;
+  recommendation: string | null;
+  observations: string[];
+  followUps: Array<{ followUpId: string; answer: string }>;
+  notice: string;
+}
+
 /** One analysis: facts the system computed, the model's observations, and follow-up questions (Stage 12). Everything is labelled as decision support. */
 function AnalysisCard({ a, onAsked }: { a: AnalysisDto; onAsked: () => void }) {
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+  const [amharic, setAmharic] = useState<AnalysisAmharic | null>(null);
+  const [showAmharic, setShowAmharic] = useState(false);
+  const [trBusy, setTrBusy] = useState(false);
+  const [trError, setTrError] = useState<string | null>(null);
   const problem = questionProblem(question);
   const followUps = a.followUps ?? [];
+  const toggleTranslation = () => {
+    if (trBusy) return;
+    if (amharic) { setShowAmharic(!showAmharic); return; }
+    setTrBusy(true); setTrError(null);
+    void api<{ translation: AnalysisAmharic }>("POST", `/api/ai-analyses/${encodeURIComponent(a.analysisId)}/translate`).then((r) => {
+      setTrBusy(false);
+      if (r.ok) { setAmharic(r.data.translation); setShowAmharic(true); }
+      else setTrError(r.message);
+    });
+  };
+  const translated = showAmharic ? amharic : null;
+  const summary = translated ? translated.summary : a.summary;
+  const recommendation = translated ? translated.recommendation : a.recommendation;
+  const observations = translated ? a.aiObservations.map((o, i) => ({ ...o, statement: translated.observations[i] || o.statement })) : a.aiObservations;
+  const answerFor = (followUpId: string, fallback: string) => translated ? (translated.followUps.find((x) => x.followUpId === followUpId)?.answer ?? fallback) : fallback;
   const ask = (e: FormEvent) => {
     e.preventDefault();
     if (busy || problem) return;
@@ -74,18 +101,25 @@ function AnalysisCard({ a, onAsked }: { a: AnalysisDto; onAsked: () => void }) {
       <header className="analysis-head">
         <h2><span className="ai-chip">AI</span>{a.analysisType} {a.riskLevel && <StatusBadge status={`Risk: ${a.riskLevel}`} />}</h2>
         <p className="analysis-meta"><small>AI-generated · {a.modelName ?? "model unknown"} · confidence {a.confidenceScore ?? "n/a"} · {when(a.analysisDate)}</small></p>
+        <div className="translate-row">
+          <button type="button" className="translate-toggle" onClick={toggleTranslation} disabled={trBusy} aria-pressed={showAmharic}>
+            {trBusy ? "Translating…" : showAmharic ? "English" : "አማርኛ"}
+          </button>
+          {showAmharic && amharic && <span className="translate-note">AI translation · English original authoritative</span>}
+          {trError && <span className="chat-problem" role="alert">{trError}</span>}
+        </div>
       </header>
       <div className="analysis-body">
         {a.status === "Failed" && <Alert kind="error">{a.failureCode === "AI_CONTEXT_TOO_LARGE" ? "The documents contain more information than the AI can process at once. Reduce the documents or try a smaller request." : `This analysis did not complete (${a.failureCode ?? "unknown reason"}). Run it again.`}</Alert>}
-        {a.summary && <p className="analysis-summary">{a.summary}</p>}
-        {(a.extractedFacts.length > 0 || a.aiObservations.length > 0) && (
+        {summary && <p className="analysis-summary" lang={translated ? "am" : undefined}>{summary}</p>}
+        {(a.extractedFacts.length > 0 || observations.length > 0) && (
           <div className="analysis-columns">
             {a.extractedFacts.length > 0 && <div className="finding-group facts"><h3>Facts computed by the system</h3><FindingList items={a.extractedFacts} /></div>}
-            {a.aiObservations.length > 0 && <div className="finding-group observations"><h3>AI observations</h3><FindingList items={a.aiObservations} /></div>}
+            {observations.length > 0 && <div className="finding-group observations" lang={translated ? "am" : undefined}><h3>AI observations</h3><FindingList items={observations} /></div>}
           </div>
         )}
         {a.discardedFindings > 0 && <p><small>{a.discardedFindings} AI statement{a.discardedFindings === 1 ? " was" : "s were"} discarded because they cited no real source.</small></p>}
-        {a.recommendation && <p className="recommendation"><strong>Recommendation (for human review):</strong> {a.recommendation}</p>}
+        {recommendation && <p className="recommendation" lang={translated ? "am" : undefined}><strong>Recommendation (for human review):</strong> {recommendation}</p>}
       </div>
       {a.status === "Completed" && (
         <div className="followups" aria-label="Follow-up questions">
@@ -94,8 +128,8 @@ function AnalysisCard({ a, onAsked }: { a: AnalysisDto; onAsked: () => void }) {
           {followUps.map((f) => (
             <div key={f.followUpId} className="chat">
               <p className="bubble bubble-q"><strong>Q:</strong> {f.question}</p>
-              <div className="bubble bubble-a">
-                <p style={{ whiteSpace: "pre-wrap" }}><strong>A (AI-generated):</strong> {f.answer}</p>
+              <div className="bubble bubble-a" lang={translated ? "am" : undefined}>
+                <p style={{ whiteSpace: "pre-wrap" }}><strong>A (AI-generated):</strong> {answerFor(f.followUpId, f.answer)}</p>
                 {f.observations.length > 0 && <FindingList items={f.observations} />}
                 <p><small>{f.modelName} · {when(f.askedAt)}</small></p>
               </div>

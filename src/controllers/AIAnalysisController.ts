@@ -1,4 +1,5 @@
 import type { AIDecisionSupportUseCase } from "@/usecases/ai/AIDecisionSupportUseCase";
+import type { TranslateAnalysisUseCase } from "@/usecases/ai/TranslateAnalysisUseCase";
 import { parseAnalysisListQuery, parseAnalysisRequest, parseFollowUpRequest } from "./aiAnalysisRequests";
 import { errorResponse, successResponse } from "./apiResponse";
 import type { AuthorizationGuard } from "./AuthorizationGuard";
@@ -13,6 +14,7 @@ import type { TenderControllerOptions } from "./TenderController";
 export class AIAnalysisController {
   constructor(
     private readonly aiDecisionSupport: AIDecisionSupportUseCase,
+    private readonly translator: TranslateAnalysisUseCase,
     private readonly guard: AuthorizationGuard,
     private readonly options: TenderControllerOptions,
   ) {}
@@ -44,6 +46,13 @@ export class AIAnalysisController {
   getAnalysis(request: Request, analysisId: string) {
     return this.#run(request, "getAnalysis", false, async (userId) =>
       successResponse(200, { analysis: await this.aiDecisionSupport.getAnalysis({ actingUserId: userId, analysisId }) }, "AI analysis retrieved."),
+    );
+  }
+
+  /** POST /api/ai-analyses/[id]/translate (English → Amharic of a stored analysis). Not stored. */
+  translateAnalysis(request: Request, analysisId: string) {
+    return this.#run(request, "translateAnalysis", true, async (userId) =>
+      successResponse(200, { translation: await this.translator.execute({ actingUserId: userId, analysisId }) }, "Amharic translation ready. The English original is authoritative."),
     );
   }
 

@@ -8,7 +8,19 @@ export const MAX_QUESTION = 500;
 export const HISTORY_LIMIT = 6;
 export const HISTORY_TEXT_LIMIT = 3000;
 
-export interface AssistantAnswer { answer: string; sourcesUsed: string[]; observations: Array<{ statement: string; sources: Array<{ ref: string; quote: string | null }> }>; modelName: string; notice: string }
+export interface AssistantNextStep { label: string; where: string; href: string; priority: "now" | "today" | "soon"; dueHint: string | null }
+
+export interface AssistantAnswer {
+  answer: string;
+  nextSteps: AssistantNextStep[];
+  blockers: string[];
+  sourcesUsed: string[];
+  observations: Array<{ statement: string; sources: Array<{ ref: string; quote: string | null }> }>;
+  modelName: string;
+  notice: string;
+  /** Stage 27: id of the saved turn; present when the server stored it, so the screen can send feedback. */
+  interactionId?: string;
+}
 
 export interface ChatMessage {
   id: number;

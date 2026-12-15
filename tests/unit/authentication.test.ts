@@ -328,15 +328,16 @@ describe("LoginUseCase", () => {
     expect(world.tokens.issued.get(result.token)).toEqual({ userId: user.userId, roleId: user.roleId });
   });
 
-  it("tells the account owner about each successful sign-in, and about nothing else", async () => {
+  it("tells the account owner with a once-per-day daily briefing on each successful sign-in, and nothing about failures", async () => {
     const seen: Array<{ type: string; entityId: string; actorUserId?: string | null; discriminator?: string }> = [];
-    const recording = new LoginUseCase(world.users, world.roles, world.passwords, world.tokens, undefined, undefined, { async record(e) { seen.push(e as never); return "recorded"; } });
+    const recording = new LoginUseCase(world.users, world.roles, world.passwords, world.tokens, undefined, () => new Date("2030-01-01T10:00:00.000Z"), { async record(e) { seen.push(e as never); return "recorded"; } });
     const user = await storeUser(world, "Supplier", "Active", "own@example.com");
     await recording.execute({ email: "own@example.com", password: GOOD_PASSWORD });
     await recording.execute({ email: "own@example.com", password: GOOD_PASSWORD });
     await expect(recording.execute({ email: "own@example.com", password: "wrong-password-1" })).rejects.toBeDefined();
-    expect(seen.map((e) => [e.type, e.entityId, e.actorUserId])).toEqual([["account.login", user.userId, user.userId], ["account.login", user.userId, user.userId]]);
-    expect(seen[0]!.discriminator).not.toBe(seen[1]!.discriminator); // every sign-in is its own notification
+    expect(seen.map((e) => [e.type, e.entityId, e.actorUserId])).toEqual([["account.daily_summary", user.userId, user.userId], ["account.daily_summary", user.userId, user.userId]]);
+    expect(seen[0]!.discriminator).toBe("2030-01-01"); // once per day: the outbox dedupes repeat sign-ins into one briefing
+    expect(seen[1]!.discriminator).toBe(seen[0]!.discriminator);
     expect(JSON.stringify(seen)).not.toContain(GOOD_PASSWORD);
   });
 

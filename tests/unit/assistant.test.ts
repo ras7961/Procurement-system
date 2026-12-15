@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { AssistantUseCase, type AssistantReaders } from "@/usecases/assistant/AssistantUseCase";
 import { AIModelUnavailableException } from "@/entities/exceptions";
 import { DECISION_REPLACEMENT } from "@/usecases/ai/AIDecisionSupportUseCase";
-import type { AIAnalysisOutput, AIFollowUpRequest, AIServiceInterface } from "@/interfaces/services/AIServiceInterface";
+import type { AIAssistantOutput, AIAssistantRequest, AIServiceInterface } from "@/interfaces/services/AIServiceInterface";
 
 type Role = "Administrator" | "Procurement Broker" | "Supplier" | "Evaluation Committee";
 const auth = (role: Role) => ({ execute: async () => ({ user: { userId: "u1", roleName: role } }) }) as never;
-function fakeAI(reply: (r: AIFollowUpRequest) => Partial<AIAnalysisOutput> | Error) {
-  const calls: AIFollowUpRequest[] = [];
-  const ai = { answerFollowUp: async (r: AIFollowUpRequest) => { calls.push(r); const out = reply(r); if (out instanceof Error) throw out; return { summary: "ok", observations: [], recommendation: null, riskLevel: null, confidence: null, modelName: "m", ...out }; } } as unknown as AIServiceInterface;
+function fakeAI(reply: (r: AIAssistantRequest) => Partial<AIAssistantOutput> | Error) {
+  const calls: AIAssistantRequest[] = [];
+  const ai = { assistantGuidance: async (r: AIAssistantRequest) => { calls.push(r); const out = reply(r); if (out instanceof Error) throw out; return { summary: "ok", observations: [], recommendation: null, riskLevel: null, confidence: null, modelName: "m", nextSteps: [], blockers: [], ...out }; } } as unknown as AIServiceInterface;
   return { ai, calls };
 }
 const readers = (over: Partial<AssistantReaders> = {}): AssistantReaders & { seen: string[] } => {

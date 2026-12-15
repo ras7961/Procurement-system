@@ -1,5 +1,7 @@
 import { AIAnalysisController } from "@/controllers/AIAnalysisController";
 import { AIDecisionSupportUseCase } from "@/usecases/ai/AIDecisionSupportUseCase";
+import { TranslateAnalysisUseCase } from "@/usecases/ai/TranslateAnalysisUseCase";
+import type { AITranslationInterface } from "@/interfaces/services/AITranslationInterface";
 import { CreateContractFromAwardUseCase } from "@/usecases/contract/CreateContractFromAwardUseCase";
 import { ContractController } from "@/controllers/ContractController";
 import { ContractAdministrationUseCase } from "@/usecases/contract/ContractAdministrationUseCase";
@@ -139,7 +141,9 @@ export async function createInMemoryEvaluationApiWorld() {
     guard,
     options,
   );
-  const aiAnalysisController = new AIAnalysisController(new AIDecisionSupportUseCase(authorize, analyses, tenders, bids, assignments, ai, () => clock.now), guard, options);
+  const aiDecisionSupport = new AIDecisionSupportUseCase(authorize, analyses, tenders, bids, assignments, ai, () => clock.now);
+  const aiTranslation: AITranslationInterface = { translateToAmharic: async ({ texts }) => texts };
+  const aiAnalysisController = new AIAnalysisController(aiDecisionSupport, new TranslateAnalysisUseCase(aiDecisionSupport, aiTranslation), guard, options);
   const createContractFromAward = new CreateContractFromAwardUseCase(authorize, contracts, awards, awardDecisions, tenders, reports, bids, suppliers, users, () => clock.now, undefined, recorder);
   const contractController = new ContractController(
     new ContractAdministrationUseCase(authorize, contracts, milestones, amendments, suppliers, () => clock.now, undefined, recorder),

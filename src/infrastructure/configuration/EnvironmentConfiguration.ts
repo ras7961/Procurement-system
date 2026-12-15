@@ -29,6 +29,9 @@ export const AI_TIMEOUT_DEFAULT_MS = 60000;
 export const AI_MAX_OUTPUT_TOKENS_DEFAULT = 2048;
 /** Stage 22: timeout of the short llama-server probes (/health, /props, /slots, /tokenize). Much shorter than the analysis timeout. */
 export const AI_HEALTH_TIMEOUT_DEFAULT_MS = 2000;
+/** English → Amharic translation is token-heavy (Amharic costs more tokens per character), so it reserves a larger reply budget. */
+export const AI_TRANSLATION_MAX_OUTPUT_TOKENS_DEFAULT = 8192;
+export const AI_TRANSLATION_TIMEOUT_DEFAULT_MS = 60000;
 
 /** The application's own origin, used to reject cross-site requests (CSRF). See APP_ORIGIN in .env.example. */
 export const DEFAULT_APP_ORIGIN = "http://localhost:3000";
@@ -82,6 +85,9 @@ const configurationSchema = z
     AI_HEALTH_TIMEOUT_MS: z.coerce.number().int("must be a whole number of milliseconds").min(200, "must be at least 200").max(10000, "must be at most 10000").default(AI_HEALTH_TIMEOUT_DEFAULT_MS),
     // Stage 22 (optional): the context, in tokens, ONE request may use. Caps what /props reports, and is the fallback when /props cannot be read. Unset: only /props is used.
     LLAMA_CONTEXT_TOKENS: z.coerce.number().int("must be a whole number of tokens").min(512, "must be at least 512").max(2097152, "must be at most 2097152").optional(),
+    // English → Amharic translation: a larger reply budget (Amharic is token-heavy) and its own timeout. Optional; defaults are safe.
+    AI_TRANSLATION_MAX_OUTPUT_TOKENS: z.coerce.number().int("must be a whole number").min(256, "must be at least 256").max(8192, "must be at most 8192").default(AI_TRANSLATION_MAX_OUTPUT_TOKENS_DEFAULT),
+    AI_TRANSLATION_TIMEOUT_MS: z.coerce.number().int("must be a whole number of milliseconds").min(1000, "must be at least 1000").max(300000, "must be at most 300000").default(AI_TRANSLATION_TIMEOUT_DEFAULT_MS),
     JWT_ISSUER: z.string().min(1, "must not be empty").default("procurement-system"),
     JWT_AUDIENCE: z.string().min(1, "must not be empty").default("procurement-system-api"),
     JWT_ACCESS_TOKEN_TTL_SECONDS: z.coerce
@@ -146,6 +152,9 @@ export interface AISettings {
   readonly probeTimeoutMs: number;
   /** Stage 22: operator-declared per-request context (tokens), or null. A cap on what /props reports and the fallback when /props is unavailable. */
   readonly contextTokens: number | null;
+  /** English → Amharic translation: its own timeout and (larger) reply budget. */
+  readonly translationTimeoutMs: number;
+  readonly translationMaxOutputTokens: number;
 }
 
 type EnvironmentSource = Readonly<Record<string, string | undefined>>;
@@ -228,7 +237,7 @@ export class EnvironmentConfiguration {
   /** The AI provider settings. Throws InvalidConfigurationException when the configuration is invalid. */
   getAISettings(): AISettings {
     const c = this.loadConfiguration();
-    return { provider: "llama.cpp", enabled: c.AI_ENABLED === "true", baseUrl: c.LLAMA_SERVER_URL ?? null, modelName: c.LLAMA_MODEL_NAME ?? null, timeoutMs: c.LLAMA_SERVER_TIMEOUT_MS, maxOutputTokens: c.AI_MAX_OUTPUT_TOKENS, probeTimeoutMs: c.AI_HEALTH_TIMEOUT_MS, contextTokens: c.LLAMA_CONTEXT_TOKENS ?? null };
+    return { provider: "llama.cpp", enabled: c.AI_ENABLED === "true", baseUrl: c.LLAMA_SERVER_URL ?? null, modelName: c.LLAMA_MODEL_NAME ?? null, timeoutMs: c.LLAMA_SERVER_TIMEOUT_MS, maxOutputTokens: c.AI_MAX_OUTPUT_TOKENS, probeTimeoutMs: c.AI_HEALTH_TIMEOUT_MS, contextTokens: c.LLAMA_CONTEXT_TOKENS ?? null, translationTimeoutMs: c.AI_TRANSLATION_TIMEOUT_MS, translationMaxOutputTokens: c.AI_TRANSLATION_MAX_OUTPUT_TOKENS };
   }
 
   /** Returns a raw value, or undefined when it is not set. */

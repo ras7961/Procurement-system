@@ -4,7 +4,7 @@ import { buildUserMessage, LlamaServerAIServiceAdapter, MAX_PROMPT_CHARS } from 
 import type { AISettings } from "@/infrastructure/configuration/EnvironmentConfiguration";
 import { catchAsyncError } from "../support/fixtures";
 
-const settings: AISettings = { provider: "llama.cpp", enabled: true, baseUrl: "http://llama.test:8080", modelName: "test-model", timeoutMs: 1000, maxOutputTokens: 512, probeTimeoutMs: 500, contextTokens: null };
+const settings: AISettings = { provider: "llama.cpp", enabled: true, baseUrl: "http://llama.test:8080", modelName: "test-model", timeoutMs: 1000, maxOutputTokens: 512, probeTimeoutMs: 500, contextTokens: null, translationTimeoutMs: 1000, translationMaxOutputTokens: 2048 };
 const request = { sources: [{ ref: "BID-1.technicalProposal", text: "We deliver desks." }] };
 const validContent = { summary: "S", observations: [{ category: "C", statement: "T", severity: "Info", sources: [{ ref: "BID-1.technicalProposal", quote: null }] }], recommendation: null, riskLevel: "Low", confidence: 0.5 };
 const reply = (content: unknown, status = 200) => new Response(JSON.stringify({ model: "served-model.gguf", choices: [{ index: 0, message: { role: "assistant", content: typeof content === "string" ? content : JSON.stringify(content) }, finish_reason: "stop" }] }), { status });

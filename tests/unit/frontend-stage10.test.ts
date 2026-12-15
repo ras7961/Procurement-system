@@ -1,4 +1,4 @@
-﻿import { createElement } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { loginProblems, registerProblems, safeNext } from "@/presentation/auth/authRules";
@@ -29,7 +29,7 @@ describe("role-based navigation (links only; the server is the authority)", () =
     expect(links("Evaluation Committee")).not.toContain("/contracts");
     expect(links("Administrator")).toContain("/authority");
     expect(links("Procurement Broker")).toEqual(expect.arrayContaining(["/tenders", "/suppliers", "/contracts", "/reports"]));
-    for (const odd of ["admin", "", null, undefined, "__proto__", "constructor"]) expect(navFor(odd)).toEqual([{ href: "/dashboard", label: "Dashboard" }, { href: "/assistant", label: "AI assistant" }]); // Stage 18: the assistant link is common to every signed-in role; the API authorizes
+    for (const odd of ["admin", "", null, undefined, "__proto__", "constructor"]) expect(navFor(odd)).toEqual([{ href: "/dashboard", label: "Dashboard" }]); // the AI assistant is the sidebar, not a navbar link
     expect(quickActionsFor("Procurement Broker").map((a) => a.href)).toContain("/tenders/new");
     expect(quickActionsFor("Supplier").map((a) => a.href)).not.toContain("/tenders/new");
     expect(quickActionsFor("nobody")).toEqual([]);

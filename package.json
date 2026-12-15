@@ -16,6 +16,7 @@
     "worker:award-reconciliation": "npm run worker:award-reconciliation:build && node .worker-build/award-reconciliation-worker.mjs",
     "worker:notifications:build": "esbuild scripts/notification-worker.ts --bundle --platform=node --format=esm --target=node22 --packages=external --alias:@=./src --outfile=.worker-build/notification-worker.mjs --log-level=warning",
     "worker:notifications": "npm run worker:notifications:build && node .worker-build/notification-worker.mjs",
+    "create:admin": "vite-node --config vitest.config.ts scripts/create-admin.ts",
     "seed:roles": "vite-node --config vitest.config.ts scripts/seed-roles.ts",
     "demo:seed": "vite-node --config vitest.config.ts scripts/demo-seed.ts",
     "demo:reset": "vite-node --config vitest.config.ts scripts/demo-seed.ts --reset",

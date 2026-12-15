@@ -138,3 +138,8 @@ export {
   ProcurementRequestNotFoundException,
   ProcurementRequestRepositoryException,
 } from "./RequestExceptions";
+export {
+  AssistantHistoryNotFoundException,
+  AssistantHistoryRepositoryException,
+  InvalidAssistantHistoryException,
+} from "./AssistantHistoryExceptions";

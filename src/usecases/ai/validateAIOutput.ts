@@ -8,7 +8,7 @@ import type { AIAnalysisOutput, AISource } from "@/interfaces/services/AIService
  * it gives really occurs in that source (case- and whitespace-insensitive). Everything else is dropped and counted in
  * `discardedFindings`, so unsupported or invented claims never reach a reviewer as if they were evidence.
  */
-export const MAX_OBSERVATIONS = 40;
+export const MAX_OBSERVATIONS = 35;
 const MAX_CATEGORY_LENGTH = 60;
 const MAX_SOURCES_PER_OBSERVATION = 5;
 const MAX_QUOTE_LENGTH = 500;

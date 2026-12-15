@@ -226,17 +226,23 @@ describe("worker entry logic (exit codes, startup and shutdown)", () => {
 });
 
 describe("the worker is never started by the web application", () => {
-  it("is referenced only by its own module and the dedicated script; there is no instrumentation hook and no recurring timer (setInterval) anywhere in src", async () => {
+  it("is referenced only by its own module and the dedicated script; there is no instrumentation hook and no server timer except the in-process job runner", async () => {
     const { readdirSync, readFileSync, existsSync } = await import("node:fs");
     const { join } = await import("node:path");
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
     const files = walk("src").filter((f) => /\.(ts|tsx)$/.test(f));
     expect(files.filter((f) => /AwardReconciliationWorker/.test(readFileSync(f, "utf8")) && !f.endsWith("AwardReconciliationWorker.ts"))).toEqual([]);
     // Stage 16 (deliberate, user-requested): the one instrumentation hook only starts the in-process jobs (tender auto-close and notification delivery);
-    // award reconciliation is NOT part of it, and the only timer in src is that job runner's.
+    // award reconciliation is NOT part of it, and the only server timer in src is that job runner's.
     expect(existsSync("instrumentation.ts")).toBe(false);
     expect(readFileSync("src/instrumentation.ts", "utf8")).not.toMatch(/AwardReconciliation/);
     expect(readFileSync("src/infrastructure/scheduling/InProcessJobs.ts", "utf8")).not.toMatch(/AwardReconciliation/);
-    expect(files.filter((f) => /\bsetInterval\(/.test(readFileSync(f, "utf8")))).toEqual(["src/infrastructure/scheduling/InProcessJobs.ts"]);
+    const timerFiles = files
+      .filter((f) => /\bsetInterval\(/.test(readFileSync(f, "utf8")))
+      .map((f) => f.replace(/\\/g, "/"))
+      .sort();
+    // The bell also polls the notification API from the browser so the chime can play while the user stays on a page. That timer is
+    // display-only and awards no reconciliation work.
+    expect(timerFiles).toEqual(["src/infrastructure/scheduling/InProcessJobs.ts", "src/presentation/notifications/NotificationBell.tsx"]);
   });
 });

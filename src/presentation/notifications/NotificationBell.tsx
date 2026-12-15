@@ -1,37 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { loadUnreadCount } from "./notificationsClient";
+import { useEffect, useState } from "react";
+import { loadUnreadCount, NOTIFICATIONS_READ_EVENT } from "./notificationsClient";
+import { playNotificationSound, unlockNotificationSound } from "./notificationSound";
 import { NotificationBellView } from "./NotificationBellView";
 
 const NOTIFIED_KEY = "procurement.notificationSoundCount";
-
-function playNotificationSound() {
-  try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.25);
-    osc.onended = () => { void ctx.close(); };
-  } catch {
-    // sound is best-effort
-  }
-}
+/** How often a visible tab checks for new notifications so the chime can play while the user stays on a page. */
+const POLL_INTERVAL_MS = 60_000;
 
 /** The bell in the page header: a link to /notifications with the unread count. It hides itself when nobody is signed in. */
 export function NotificationBell() {
   const [state, setState] = useState<{ kind: "unknown" } | { kind: "hidden" } | { kind: "shown"; count: number }>({ kind: "unknown" });
-  const announced = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -40,16 +20,9 @@ export function NotificationBell() {
         if (!active) return;
         if (result.state === "ok") {
           setState({ kind: "shown", count: result.count });
-          if (!announced.current) {
-            announced.current = true;
-            const previous = Number(window.sessionStorage.getItem(NOTIFIED_KEY) ?? "0");
-            if (result.count > 0 && result.count !== previous) {
-              window.sessionStorage.setItem(NOTIFIED_KEY, String(result.count));
-              playNotificationSound();
-            } else {
-              window.sessionStorage.setItem(NOTIFIED_KEY, String(result.count));
-            }
-          }
+          const previous = Number(window.sessionStorage.getItem(NOTIFIED_KEY) ?? "0");
+          if (Number.isFinite(previous) && result.count > previous) playNotificationSound();
+          window.sessionStorage.setItem(NOTIFIED_KEY, String(result.count));
         } else if (result.state === "signedOut") {
           setState({ kind: "hidden" });
           window.sessionStorage.removeItem(NOTIFIED_KEY);
@@ -57,9 +30,23 @@ export function NotificationBell() {
         // on an error keep what is shown: a failed refresh must not make the count vanish
       });
     };
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     refresh();
-    window.addEventListener("focus", refresh); // refreshed when the user returns to the tab; no timers
-    return () => { active = false; window.removeEventListener("focus", refresh); };
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, POLL_INTERVAL_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(NOTIFICATIONS_READ_EVENT, refresh);
+    window.addEventListener("pointerdown", unlockNotificationSound, { once: true });
+    window.addEventListener("keydown", unlockNotificationSound, { once: true });
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(NOTIFICATIONS_READ_EVENT, refresh);
+      window.removeEventListener("pointerdown", unlockNotificationSound);
+      window.removeEventListener("keydown", unlockNotificationSound);
+    };
   }, []);
 
   if (state.kind !== "shown") return null;

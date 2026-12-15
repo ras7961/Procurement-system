@@ -6,7 +6,7 @@ const base = { MONGODB_URI: "mongodb://localhost:27017", MONGODB_DB_NAME: "t" };
 
 describe("AI settings (LLAMA_*, AI_*)", () => {
   it("has no server configured by default, so the assistant is unavailable until LLAMA_SERVER_URL is set", () => {
-    expect(new EnvironmentConfiguration(base).getAISettings()).toEqual({ provider: "llama.cpp", enabled: true, baseUrl: null, modelName: null, timeoutMs: 60000, maxOutputTokens: 2048, probeTimeoutMs: 2000, contextTokens: null });
+    expect(new EnvironmentConfiguration(base).getAISettings()).toEqual({ provider: "llama.cpp", enabled: true, baseUrl: null, modelName: null, timeoutMs: 60000, maxOutputTokens: 2048, probeTimeoutMs: 2000, contextTokens: null, translationTimeoutMs: 60000, translationMaxOutputTokens: 8192 });
   });
   it("reads the configured values", () => {
     const s = new EnvironmentConfiguration({ ...base, LLAMA_SERVER_URL: "http://gpu-box:8080", LLAMA_MODEL_NAME: "my-model.gguf", LLAMA_SERVER_TIMEOUT_MS: "120000", AI_MAX_OUTPUT_TOKENS: "4096", AI_ENABLED: "false" }).getAISettings();

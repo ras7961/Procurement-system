@@ -3,7 +3,7 @@ import { HISTORY_LIMIT, HISTORY_TEXT_LIMIT, historyFor, isSendKey, olderMessages
 import { AssistantUseCase, MAX_HISTORY_MESSAGES, MAX_HISTORY_MESSAGE_LENGTH, type AssistantReaders } from "@/usecases/assistant/AssistantUseCase";
 import { InvalidAnalysisInputException } from "@/entities/exceptions";
 import { DECISION_REPLACEMENT } from "@/usecases/ai/AIDecisionSupportUseCase";
-import type { AIAnalysisOutput, AIFollowUpRequest, AIServiceInterface } from "@/interfaces/services/AIServiceInterface";
+import type { AIAssistantOutput, AIAssistantRequest, AIServiceInterface } from "@/interfaces/services/AIServiceInterface";
 import { catchAsyncError } from "../support/fixtures";
 
 const msg = (id: number, role: "user" | "assistant", text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, role, text, ...extra });
@@ -51,8 +51,8 @@ const readers: AssistantReaders = {
   listMyBids: async () => ({ bids: [] }), listRequests: async () => ({ requests: [] }),
 };
 function fakeAI(summary = "ok") {
-  const calls: AIFollowUpRequest[] = [];
-  const ai = { answerFollowUp: async (r: AIFollowUpRequest) => { calls.push(r); return { summary, observations: [], recommendation: null, riskLevel: null, confidence: null, modelName: "m" } as AIAnalysisOutput; } } as unknown as AIServiceInterface;
+  const calls: AIAssistantRequest[] = [];
+  const ai = { assistantGuidance: async (r: AIAssistantRequest) => { calls.push(r); return { summary, observations: [], recommendation: null, riskLevel: null, confidence: null, modelName: "m", nextSteps: [], blockers: [] } as AIAssistantOutput; } } as unknown as AIServiceInterface;
   return { ai, calls };
 }
 
@@ -62,7 +62,7 @@ describe("AssistantUseCase with a conversation (Stage 23)", () => {
     const uc = new AssistantUseCase(auth("Supplier"), readers, ai);
     await uc.ask({ actingUserId: "u1", question: "What is open?" });
     expect(calls[0]!.analysisSummary).toBeNull();
-    expect(calls[0]!.question).toMatch(/there is no earlier analysis/);
+    expect(calls[0]!.question).toMatch(/playbook/);
     await uc.ask({ actingUserId: "u1", question: "And the second one?", history: [{ role: "user", text: "What is open?" }, { role: "assistant", text: "Road works is open." }] });
     expect(calls[1]!.analysisSummary).toMatch(/NOT records and not evidence/);
     expect(calls[1]!.analysisSummary).toMatch(/User: What is open\?\nAssistant: Road works is open\./);

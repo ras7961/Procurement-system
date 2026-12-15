@@ -27,6 +27,31 @@ export interface AIFollowUpRequest extends AIAnalysisRequest {
   /** The earlier summary of the analysis being asked about (model-written text, so also untrusted), or null. */
   analysisSummary: string | null;
 }
+/**
+ * Stage 27: an operational question from a signed-in user. The sources are the role playbook (pages, actions, workflow) and the
+ * caller's own records; `question` and `analysisSummary` (earlier chat turns) are DATA, like the sources, never instructions.
+ */
+export interface AIAssistantRequest extends AIAnalysisRequest {
+  question: string;
+  analysisSummary: string | null;
+  roleName: string;
+}
+/** A concrete, clickable step for the user: what to do, where, and the internal page to open. */
+export interface AINextStep {
+  label: string;
+  /** Human-readable location, for example "Tenders → open tender → Publish". */
+  where: string;
+  /** An internal application route (validated against an allow-list by the use case). */
+  href: string;
+  priority: "now" | "today" | "soon";
+  /** A short deadline hint ("due today", "in 3 days"), or null. */
+  dueHint: string | null;
+}
+/** Stage 27: an answer plus actionable next steps and blockers. Still advisory: no score, rank, award or approval field. */
+export interface AIAssistantOutput extends AIAnalysisOutput {
+  nextSteps: AINextStep[];
+  blockers: string[];
+}
 export interface AIObservation {
   category: string;
   statement: string;
@@ -58,11 +83,16 @@ export interface AIServiceInterface {
    * The answer is returned in `summary`; `observations` must cite real sources. `recommendation`, `riskLevel` and `confidence` are ignored.
    */
   answerFollowUp(request: AIFollowUpRequest): Promise<AIAnalysisOutput>;
+  /**
+   * Stage 27: answers a signed-in user's operational question from a role playbook and the caller's own records, and returns concrete
+   * next steps (page + link) and blockers. Still advisory: it can never award, approve, rank, score or select anything.
+   */
+  assistantGuidance(request: AIAssistantRequest): Promise<AIAssistantOutput>;
 }
 
 export type AIOperation = Extract<keyof AIServiceInterface, string>;
-/** The operations that take a plain analysis request (everything except the Stage 12 follow-up). */
-export type AnalysisOperation = Exclude<AIOperation, "answerFollowUp">;
+/** The operations that take a plain analysis request (everything except the follow-up and the assistant). */
+export type AnalysisOperation = Exclude<AIOperation, "answerFollowUp" | "assistantGuidance">;
 export const OPERATION_FOR_TYPE: Readonly<Record<AnalysisType, AnalysisOperation>> = {
   "Document Analysis": "analyzeDocument",
   "Bid Comparison": "compareBids",

@@ -1,4 +1,4 @@
-﻿import { AwardApproverDirectory } from "@/usecases/award/AwardApproverDirectory";
+import { AwardApproverDirectory } from "@/usecases/award/AwardApproverDirectory";
 import { UserManagementController } from "@/controllers/UserManagementController";
 import { AuditController } from "@/controllers/AuditController";
 import { withAudit } from "@/controllers/auditing";
@@ -15,6 +15,12 @@ import { InsightsController } from "@/controllers/InsightsController";
 import { ProcurementInsightsUseCase } from "@/usecases/insights/ProcurementInsightsUseCase";
 import { AssistantController } from "@/controllers/AssistantController";
 import { AssistantUseCase } from "@/usecases/assistant/AssistantUseCase";
+import { RecordAssistantTurnUseCase } from "@/usecases/assistant/history/RecordAssistantTurnUseCase";
+import { GetAssistantHistoryUseCase } from "@/usecases/assistant/history/GetAssistantHistoryUseCase";
+import { ClearAssistantHistoryUseCase } from "@/usecases/assistant/history/ClearAssistantHistoryUseCase";
+import { RecordAssistantFeedbackUseCase } from "@/usecases/assistant/history/RecordAssistantFeedbackUseCase";
+import { GetAssistantFeedbackSummaryUseCase } from "@/usecases/assistant/history/GetAssistantFeedbackSummaryUseCase";
+import { MongoAssistantHistoryRepository } from "@/repositories/MongoAssistantHistoryRepository";
 import { PublicPortalController } from "@/controllers/PublicPortalController";
 import { PublicPortalUseCase } from "@/usecases/publicportal/PublicPortalUseCase";
 import { generateId } from "@/shared/utilities/uuid";
@@ -24,6 +30,9 @@ import { AuditRecorder } from "@/usecases/audit/AuditRecorder";
 import { AuditTrailUseCase } from "@/usecases/audit/AuditTrailUseCase";
 import { UserManagementUseCase } from "@/usecases/user/UserManagementUseCase";
 import { AnalyticsController } from "@/controllers/AnalyticsController";
+import { WorkInboxController } from "@/controllers/WorkInboxController";
+import { GetWorkInboxUseCase } from "@/usecases/work/GetWorkInboxUseCase";
+import { MongoWorkInboxRepository } from "@/repositories/MongoWorkInboxRepository";
 import { DocumentController } from "@/controllers/DocumentController";
 import { parseDocumentStorageSettings } from "@/infrastructure/configuration/DocumentStorageConfiguration";
 import { LocalDocumentStorage } from "@/infrastructure/storage/LocalDocumentStorage";
@@ -125,6 +134,8 @@ import type { AIAnalysisRepositoryInterface } from "@/interfaces/repositories/AI
 import type { AIServiceInterface } from "@/interfaces/services/AIServiceInterface";
 import { MongoAIAnalysisRepository } from "@/repositories/MongoAIAnalysisRepository";
 import { AIDecisionSupportUseCase } from "@/usecases/ai/AIDecisionSupportUseCase";
+import { TranslateAnalysisUseCase } from "@/usecases/ai/TranslateAnalysisUseCase";
+import { TranslateAssistantAnswerUseCase } from "@/usecases/ai/TranslateAssistantAnswerUseCase";
 import { AwardReconciliationUseCase } from "@/usecases/award/AwardReconciliationUseCase";
 import { ReevaluationUseCase } from "@/usecases/evaluation/ReevaluationUseCase";
 import { MongoDeliberationRecordRepository } from "@/repositories/MongoDeliberationRecordRepository";
@@ -262,6 +273,8 @@ export interface Container {
   documentController: DocumentController;
   /** Stage 9: dashboard, reports and CSV export (read-only). */
   analyticsController: AnalyticsController;
+  /** Work inbox: what is awaiting the signed-in user's action (read-only). */
+  workInboxController: WorkInboxController;
   userManagementController: UserManagementController;
   /** Stage 13: append-only audit trail. The controllers below are wrapped so audited methods record who did what; the Administrator reads it through auditController. */
   auditRecorder: AuditRecorder;
@@ -443,29 +456,52 @@ export function createContainer(source: Readonly<Record<string, string | undefin
     async (bidId) => (await readBidDocumentTexts(documentRepository, documentStorage, bidId, new UnpdfTextExtractor())).map((f) => ({ name: f.filename, text: f.text })),
     (input) => aiDecisionSupport.getTenderAnalyses(input),
   );
+  const workInboxRepository = new MongoWorkInboxRepository(mongoDB);
+  const workInboxUseCase = new GetWorkInboxUseCase(authorize, workInboxRepository);
+  const notificationUseCase = new NotificationUseCase(notificationRepository);
   const assistant = new AssistantUseCase(authorize, {
     listTenders: (i) => tenderManagement.listTenders(i) as never, getTender: (i) => tenderManagement.getTender(i) as never,
     listRequests: (i) => procurementRequests.listRequests(i) as never, listMyBids: (i) => supplierBidTracking.listMyBids(i) as never,
     listContracts: (i) => contractAdministration.listContracts(i) as never, getBid: (i) => bidSubmission.getBid(i) as never,
     readBidFiles: async (bidId) => (await readBidDocumentTexts(documentRepository, documentStorage, bidId, new UnpdfTextExtractor())).map((f) => ({ name: f.filename, text: f.text })),
+    getWorkInbox: (i) => workInboxUseCase.execute(i) as never,
+    listNotifications: (i) => notificationUseCase.list(i) as never,
+    listAwards: (i) => listAwards.execute(i as never) as never,
+    listMyAssignments: (i) => committeeAssignment.listMyAssignments(i) as never,
+    getEvaluationProgress: (i) => bidEvaluation.getProgress(i) as never,
+    getOverdueMilestones: (i) => contractAdministration.getOverdueMilestones(i) as never,
+    delayRisks: (i) => insights.delayRisks(i) as never,
+    priceInsights: (i) => insights.priceInsights(i) as never,
   }, aiService);
-  const assistantController = new AssistantController(assistant, authorizationGuard, controllerOptions);
+  const translateAssistant = new TranslateAssistantAnswerUseCase(authorize, aiService);
+  const translateAnalysis = new TranslateAnalysisUseCase(aiDecisionSupport, aiService);
+  const assistantHistoryRepository = new MongoAssistantHistoryRepository(mongoDB);
+  const assistantController = new AssistantController(
+    assistant,
+    translateAssistant,
+    new RecordAssistantTurnUseCase(assistantHistoryRepository),
+    new GetAssistantHistoryUseCase(assistantHistoryRepository),
+    new ClearAssistantHistoryUseCase(assistantHistoryRepository),
+    new RecordAssistantFeedbackUseCase(assistantHistoryRepository),
+    new GetAssistantFeedbackSummaryUseCase(authorize, assistantHistoryRepository),
+    authorizationGuard,
+    controllerOptions,
+  );
   const publicPortalController = new PublicPortalController(new PublicPortalUseCase(tenderRepository, awardRepository, contractRepository, supplierRepository), controllerOptions);
   const complianceMatrixController = new ComplianceMatrixController(complianceMatrix, authorizationGuard, controllerOptions);
-  const aiAnalysisController = new AIAnalysisController(aiDecisionSupport, authorizationGuard, controllerOptions);
+  const aiAnalysisController = new AIAnalysisController(aiDecisionSupport, translateAnalysis, authorizationGuard, controllerOptions);
 
   // Stage 9: read-only dashboard and reports. Scope comes from the stored role; it never goes through a procurement use case that could change data.
   const userManagementController = new UserManagementController(new UserManagementUseCase(authorize, userRepository, roleRepository), createUserAccount, authorizationGuard, { ...controllerOptions, allowedOrigin: () => configuration.getAppOrigin() },
     new ResetUserPasswordUseCase(authorize, userRepository, roleRepository, passwordService, new RandomPasswordGenerator(), credentialStates, loginAttempts));
   const analyticsController = new AnalyticsController(new ProcurementAnalyticsUseCase(authorize, new MongoAnalyticsRepository(mongoDB), supplierRepository), authorizationGuard, controllerOptions);
-
-  const notificationUseCase = new NotificationUseCase(notificationRepository);
+  const workInboxController = new WorkInboxController(workInboxUseCase, authorizationGuard, controllerOptions);
   const notificationController = new NotificationController(notificationUseCase, authorizationGuard, controllerOptions);
   const workerSettings = parseNotificationWorkerSettings(source);
   const notificationPolicy = workerSettings.ok
     ? { ...DEFAULT_NOTIFICATION_POLICY, leaseMs: workerSettings.settings.leaseSeconds * 1000, maxAttempts: workerSettings.settings.maxAttempts, upcomingDays: workerSettings.settings.upcomingDays, readNotificationRetentionDays: workerSettings.settings.readRetentionDays }
     : DEFAULT_NOTIFICATION_POLICY; // an invalid worker setting never stops the web application; the worker itself refuses to start
-  const notificationResolver = new NotificationRecipientResolver(authorize, tenderRepository, bidRepository, supplierRepository, awardRepository, contractRepository, contractMilestoneRepository, committeeAssignmentRepository, new AwardApproverDirectory(awardApprovalAuthorityRepository, validateAwardAuthority, awardConflictValidator), userRepository, roleRepository);
+  const notificationResolver = new NotificationRecipientResolver(authorize, tenderRepository, bidRepository, supplierRepository, awardRepository, contractRepository, contractMilestoneRepository, committeeAssignmentRepository, new AwardApproverDirectory(awardApprovalAuthorityRepository, validateAwardAuthority, awardConflictValidator), userRepository, roleRepository, workInboxRepository);
   const notificationRunner = new ProcessWorkflowEventsUseCase(workflowEventRepository, notificationRepository, notificationResolver, workflowEvents, contractMilestoneRepository, contractRepository, notificationPolicy, undefined, undefined, committeeAssignmentRepository);
 
   // Stage 13: audit trail. The wrapper sits on the controllers (the HTTP boundary), so no use case changes.
@@ -559,6 +595,7 @@ export function createContainer(source: Readonly<Record<string, string | undefin
     notificationController: renew(notificationController),
     documentController: renew(withAudit(documentController, auditPlans.documentAuditPlan, audited)),
     analyticsController: renew(analyticsController),
+    workInboxController: renew(workInboxController),
     userManagementController: renew(withAudit(userManagementController, auditPlans.userAuditPlan, audited)),
     notificationRunner,
     tenderAutoCloser: tenderManagement,

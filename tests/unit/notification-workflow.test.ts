@@ -145,7 +145,9 @@ describe("notifications from the real workflow", () => {
     expect(await typesFor(s.broker)).toContain("award.approved");
     const winner = [...world.notifications.items.values()].filter((n) => n.recipientUserId === supplierUser).map((n) => n.type);
     expect(winner).toEqual(["award.approved"]);
-    expect([...world.notifications.items.values()].filter((n) => n.recipientUserId === rivalUser)).toHaveLength(0);
+    // The losing bidder is told the result, but only that their bid was not selected.
+    const loser = [...world.notifications.items.values()].filter((n) => n.recipientUserId === rivalUser).map((n) => n.type);
+    expect(loser).toEqual(["award.not_selected"]);
   });
 
   it("notifications carry no scores, prices, justification text or names", async () => {

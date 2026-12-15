@@ -1,15 +1,21 @@
-import type { AIAnalysisOutput, AIAnalysisRequest, AIFollowUpRequest, AIOperation, AIServiceInterface } from "@/interfaces/services/AIServiceInterface";
+import type { AIAnalysisOutput, AIAnalysisRequest, AIAssistantOutput, AIAssistantRequest, AIFollowUpRequest, AIOperation, AIServiceInterface } from "@/interfaces/services/AIServiceInterface";
 
 /** A controllable AIServiceInterface for tests: records every call, and answers with a valid, source-backed output unless told otherwise. No model, no network. */
 export class FakeAIService implements AIServiceInterface {
-  readonly calls: Array<{ operation: AIOperation; request: AIAnalysisRequest | AIFollowUpRequest }> = [];
-  handler: (operation: AIOperation, request: AIAnalysisRequest & Partial<AIFollowUpRequest>) => Promise<AIAnalysisOutput> | AIAnalysisOutput = (_operation, request) => defaultOutput(request);
+  readonly calls: Array<{ operation: AIOperation; request: AIAnalysisRequest | AIFollowUpRequest | AIAssistantRequest }> = [];
+  handler: (operation: AIOperation, request: AIAnalysisRequest & Partial<AIFollowUpRequest> & Partial<AIAssistantRequest>) => Promise<AIAnalysisOutput> | AIAnalysisOutput = (_operation, request) => defaultOutput(request);
 
   analyzeDocument(request: AIAnalysisRequest) { return this.#call("analyzeDocument", request); }
   compareBids(request: AIAnalysisRequest) { return this.#call("compareBids", request); }
   checkCompliance(request: AIAnalysisRequest) { return this.#call("checkCompliance", request); }
   assessRisk(request: AIAnalysisRequest) { return this.#call("assessRisk", request); }
   answerFollowUp(request: AIFollowUpRequest) { return this.#call("answerFollowUp", request); }
+
+  async assistantGuidance(request: AIAssistantRequest): Promise<AIAssistantOutput> {
+    this.calls.push({ operation: "assistantGuidance", request });
+    const base = await this.handler("assistantGuidance", request);
+    return { ...base, nextSteps: [], blockers: [] };
+  }
 
   async #call(operation: AIOperation, request: AIAnalysisRequest | AIFollowUpRequest) {
     this.calls.push({ operation, request });

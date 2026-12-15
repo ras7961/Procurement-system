@@ -59,12 +59,13 @@ export function screenFromResponse(status: number, body: unknown): Notifications
   return { kind: "list", items, nextCursor: typeof data.nextCursor === "string" ? data.nextCursor : null, unreadCount: typeof data.unreadCount === "number" ? data.unreadCount : items.filter((n) => !n.read).length };
 }
 
-/** Marks one item read in a list, without touching the others. */
-export function withItemRead(screen: NotificationsScreen, notificationId: string, unreadCount: number): NotificationsScreen {
-  if (screen.kind !== "list") return screen;
-  return { ...screen, unreadCount, items: screen.items.map((n) => (n.notificationId === notificationId ? { ...n, read: true } : n)) };
-}
-export function withAllRead(screen: NotificationsScreen, unreadCount: number): NotificationsScreen {
-  if (screen.kind !== "list") return screen;
-  return { ...screen, unreadCount, items: screen.items.map((n) => ({ ...n, read: true })) };
+/**
+ * Splits a loaded list into what is new (not clicked yet) and what has been seen. Both groups keep their original order, so the page can
+ * show the unread notifications first and place the red separator before the already-read ones.
+ */
+export function splitByRead(items: readonly NotificationItem[]): { unread: NotificationItem[]; read: NotificationItem[] } {
+  const unread: NotificationItem[] = [];
+  const read: NotificationItem[] = [];
+  for (const item of items) (item.read ? read : unread).push(item);
+  return { unread, read };
 }

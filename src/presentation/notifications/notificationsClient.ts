@@ -3,6 +3,9 @@ import { screenFromResponse, type NotificationsScreen } from "./notificationView
 /** Thin browser client over the notification API. The user is identified by the session cookie only; nothing here names a recipient. */
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** Fired in the page after notifications are marked read, so the header bell can refresh its badge immediately. */
+export const NOTIFICATIONS_READ_EVENT = "procurement:notifications-read";
+
 async function readJson(response: Response): Promise<unknown> {
   try { return await response.json(); } catch { return null; }
 }

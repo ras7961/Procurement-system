@@ -6,6 +6,7 @@ import { listOf } from "@/presentation/shell/data";
 import { useResource } from "@/presentation/shell/useResource";
 import { useSession } from "@/presentation/shell/useSession";
 import { AwardedNotice } from "@/presentation/contracts/AwardReference";
+import { CommitteeEvaluationReview } from "./EvaluationReview";
 import { ReevaluationPanel } from "./ReevaluationPanel";
 import { Alert, Btn, ConfirmDialog, Empty, Field, Loading, Page, Pager, StatusBadge, Table, card, inputStyle, td, when } from "@/presentation/shell/ui";
 
@@ -69,6 +70,7 @@ export function AwardDetailPage({ awardId }: { awardId: string }) {
             <section style={card} aria-label="Award"><h2 style={{ marginTop: 0 }}>Recommended award <StatusBadge status={a.status} /></h2>
               <p>Created {when(a.createdAt)} · <Link href={`/tenders/${encodeURIComponent(a.tenderId)}`}>Tender</Link> · <Link href={`/tenders/${encodeURIComponent(a.tenderId)}/evaluation`}>Evaluation</Link> · <Link href={`/suppliers/${encodeURIComponent(a.selectedSupplierId)}`}>Selected supplier</Link></p>
               <p><strong>Committee evaluation is submitted. Admin assigns an approval broker, then that broker approves or rejects.</strong></p></section>
+            {me?.roleName !== "Supplier" && <CommitteeEvaluationReview tenderId={a.tenderId} selectedSupplierId={a.selectedSupplierId} recommendedBidId={a.recommendedBidId} />}
             {me?.roleName === "Administrator" && a.status !== "Approved" && <AssignAwardApprover tenderId={a.tenderId} />}
             {message && <Alert kind={message.kind}>{message.text}</Alert>}
             {a.status === "Approved" && me?.roleName !== "Supplier" && <AwardedNotice awardId={a.awardId} />}

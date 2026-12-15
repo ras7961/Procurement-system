@@ -1,6 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { AnswerText } from "@/presentation/ai/AnswerText";
+import { AssistantNextSteps } from "./AssistantNextSteps";
+import { AssistantFeedback } from "./AssistantFeedback";
+import { AssistantHistoryPanel } from "./AssistantHistoryPanel";
 import { api } from "@/presentation/shell/apiClient";
 import { useSession } from "@/presentation/shell/useSession";
 import { Btn, Page } from "@/presentation/shell/ui";
@@ -59,7 +63,7 @@ export function AssistantPage({ tenderId, bidId }: { tenderId?: string; bidId?: 
 
   return (
     <Page title="AI assistant" intro="Chat about your work, how this system works, or one tender or bid you can open. Answers use only records you are allowed to see." actions={<Btn onClick={newChat} disabled={messages.length === 0 && !busy}>New chat</Btn>}>
-      <p className="chat-notice" role="note">Advisory only. The assistant can be wrong and cannot approve, award, rank or change any score. Check important answers in the records. This conversation is not saved.</p>
+      <p className="chat-notice" role="note">Advisory only. The assistant can be wrong and cannot approve, award, rank or change any score. Check important answers in the records. Your questions and answers are saved for you for 90 days so you can review and rate them; you can clear them below.</p>
       {(tenderId || bidId) && <p className="chat-focus">Focused on {tenderId ? "this tender" : ""}{tenderId && bidId ? " and " : ""}{bidId ? "this bid" : ""}. <Link href="/assistant">Clear</Link></p>}
       <section className="chat" aria-label="Conversation with the AI assistant">
         <div className="chat-log" ref={log} role="log" aria-live="polite" aria-relevant="additions">
@@ -74,7 +78,9 @@ export function AssistantPage({ tenderId, bidId }: { tenderId?: string; bidId?: 
             <div key={m.id} className={`chat-row chat-row-${m.role}`}>
               <div className={`chat-msg chat-msg-${m.role}${m.failed ? " chat-msg-failed" : ""}`}>
                 <span className="chat-who">{m.role === "user" ? "You" : "Assistant"}</span>
-                <p className="chat-text">{m.text}</p>
+                <AnswerText text={m.text} translatable={m.role === "assistant" && !m.failed} />
+                {m.answer && <AssistantNextSteps answer={m.answer} />}
+                {m.answer?.interactionId && <AssistantFeedback interactionId={m.answer.interactionId} />}
                 {m.failed && !busy && m === messages[messages.length - 1] && m.retryOf && <button type="button" className="chat-retry" onClick={() => retry(m)}>Try again</button>}
                 {m.answer && (m.answer.observations.length > 0 || m.answer.sourcesUsed.length > 0) && (
                   <details className="chat-details">
@@ -98,6 +104,7 @@ export function AssistantPage({ tenderId, bidId }: { tenderId?: string; bidId?: 
           <div className="chat-foot"><span role={problem ? "alert" : undefined} className={problem ? "chat-problem" : "chat-count"}>{problem ?? (draft.length > MAX_QUESTION - 100 ? `${draft.length}/${MAX_QUESTION}` : "")}</span>{lastIsFailed && <span className="chat-count">The last answer failed. Try again or ask something else.</span>}</div>
         </form>
       </section>
+      <AssistantHistoryPanel />
     </Page>
   );
 }

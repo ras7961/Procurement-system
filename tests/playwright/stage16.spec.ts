@@ -82,14 +82,14 @@ test("a supplier attaches a file while submitting a bid, and it appears on the b
   await expect(supplier.locator("text=price-breakdown.csv").first()).toBeVisible();
 });
 
-test("signing in sends the account owner a notification (needs the in-process jobs, interval 5s)", async ({ browser }) => {
+test("signing in sends the account owner a daily briefing notification (needs the in-process jobs, interval 5s)", async ({ browser }) => {
   test.setTimeout(90_000);
   const page = await (await browser.newContext()).newPage();
   await signIn(page, ACCOUNTS.supplier1);
   await expect.poll(async () => {
     const r = await apiAs(page, "GET", "/api/notifications?limit=50");
     const list = ((r.json.data as { notifications?: Array<{ title: string }> } | undefined)?.notifications ?? []);
-    return list.some((n) => n.title === "New sign-in");
+    return list.some((n) => n.title === "Daily briefing");
   }, { timeout: 60_000, intervals: [2000] }).toBe(true);
 });
 

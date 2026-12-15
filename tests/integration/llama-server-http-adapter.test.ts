@@ -15,7 +15,7 @@ let fake: FakeLlamaServer;
 beforeAll(async () => { fake = await startFakeLlamaServer(); });
 afterAll(async () => { await fake.stop(); });
 
-const settings = (over: Partial<AISettings> = {}): AISettings => ({ provider: "llama.cpp", enabled: true, baseUrl: fake.url, modelName: "stand-in", timeoutMs: 2000, maxOutputTokens: 256, probeTimeoutMs: 1000, contextTokens: null, ...over });
+const settings = (over: Partial<AISettings> = {}): AISettings => ({ provider: "llama.cpp", enabled: true, baseUrl: fake.url, modelName: "stand-in", timeoutMs: 2000, maxOutputTokens: 256, probeTimeoutMs: 1000, contextTokens: null, translationTimeoutMs: 2000, translationMaxOutputTokens: 2048, ...over });
 const sources = [{ ref: "BID-1.technicalProposal", text: "We deliver desks and chairs within thirty days." }];
 
 describe("LlamaServerAIServiceAdapter over real HTTP (stand-in server)", () => {

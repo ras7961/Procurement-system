@@ -171,10 +171,17 @@ describe("the notification worker is never started by the web application", () =
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
     const files = walk("src").filter((f) => /\.(ts|tsx)$/.test(f));
     expect(files.filter((f) => /NotificationWorker\b/.test(readFileSync(f, "utf8")) && !f.endsWith("NotificationWorker.ts"))).toEqual([]);
-    // Stage 16 (deliberate, user-requested): ONE module may run a timer, the in-process job runner that closes expired tenders and delivers
-    // notifications. It must not be the worker class and must be started only from the Next.js instrumentation hook.
-    expect(files.filter((f) => /\bsetInterval\(/.test(readFileSync(f, "utf8")))).toEqual(["src/infrastructure/scheduling/InProcessJobs.ts"]);
+    // Stage 16 (deliberate, user-requested): ONE server module may run a timer, the in-process job runner that closes expired tenders and
+    // delivers notifications. It must not be the worker class and must be started only from the Next.js instrumentation hook.
+    const timerFiles = files
+      .filter((f) => /\bsetInterval\(/.test(readFileSync(f, "utf8")))
+      .map((f) => f.replace(/\\/g, "/"))
+      .sort();
+    // The bell also polls the notification API from the browser so the chime can play while the user stays on a page. That timer is
+    // display-only: it must never run any worker/job code.
+    expect(timerFiles).toEqual(["src/infrastructure/scheduling/InProcessJobs.ts", "src/presentation/notifications/NotificationBell.tsx"]);
     expect(readFileSync("src/infrastructure/scheduling/InProcessJobs.ts", "utf8")).not.toMatch(/NotificationWorker\b|AwardReconciliationWorker/);
+    expect(readFileSync("src/presentation/notifications/NotificationBell.tsx", "utf8")).not.toMatch(/NotificationWorker\b|AwardReconciliationWorker/);
     // the award reconciliation worker was not extended: it knows nothing about notifications
     expect(readFileSync("src/infrastructure/scheduling/AwardReconciliationWorker.ts", "utf8")).not.toMatch(/notification/i);
   });

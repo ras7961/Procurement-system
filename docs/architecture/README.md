@@ -1,5 +1,7 @@
 ﻿# Architecture
 
+- [Code map & architecture guide](CODE_MAP.md) - file-by-file explanation of every layer
+- [Repository structure](STRUCTURE.md)
 - [System documentation](SYSTEM_DOCUMENTATION.md)
 - [System audit (Stage 19)](SYSTEM_AUDIT_STAGE19.md)
 - [Traceability](TRACEABILITY.md)

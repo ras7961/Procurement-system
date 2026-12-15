@@ -11,7 +11,11 @@ import type { SupplierRepositoryInterface } from "@/interfaces/repositories/Supp
 import type { TenderRepositoryInterface } from "@/interfaces/repositories/TenderRepositoryInterface";
 import type { RoleRepositoryInterface } from "@/interfaces/repositories/RoleRepositoryInterface";
 import type { UserRepositoryInterface } from "@/interfaces/repositories/UserRepositoryInterface";
+import type { WorkInboxRepositoryInterface } from "@/interfaces/repositories/WorkInboxRepositoryInterface";
+import type { RoleName } from "@/entities/Role";
+import { MAX_WORK_ITEMS } from "@/entities/WorkInbox";
 import type { AuthorizeUseCase } from "@/usecases/authorization/AuthorizeUseCase";
+import { buildDailyBriefing } from "./dailyBriefing";
 
 const missing = (what: string) => new WorkflowEventUnprocessableException(`${what} no longer exists`);
 
@@ -61,6 +65,8 @@ export class NotificationRecipientResolver {
     /** Optional: lets contract notifications reach Administrators. When omitted, no Administrator recipient is added. */
     private readonly users?: UserRepositoryInterface,
     private readonly roles?: RoleRepositoryInterface,
+    /** Optional: lets the daily briefing carry the account owner's real outstanding work. When omitted, the fixed template text is used. */
+    private readonly workInbox?: WorkInboxRepositoryInterface,
   ) {}
 
   async resolve(event: WorkflowEvent): Promise<string[]> {
@@ -68,7 +74,7 @@ export class NotificationRecipientResolver {
     const recipients: string[] = [];
     for (const candidate of candidates) {
       // Account events are about the actor on purpose: the account owner is the one person who is told.
-      const own = event.type === "account.login" || event.type === "account.password_changed";
+      const own = event.type === "account.daily_summary" || event.type === "account.password_changed";
       if ((candidate.userId === event.actorUserId && !own) || recipients.includes(candidate.userId)) continue;
       if (await this.#eligible(candidate)) recipients.push(candidate.userId);
     }
@@ -166,7 +172,7 @@ export class NotificationRecipientResolver {
         const assignment = await this.#assignment(refs.assignmentId);
         return [committeeMember(assignment.evaluatorId)]; // the removed member is told; the record stays as history
       }
-      case "account.login":
+      case "account.daily_summary":
       case "account.password_changed":
         return [{ userId: event.entityId, permission: null, role: null }]; // the account owner only; the account must still be Active
       case "committee.collective_ready":
@@ -192,10 +198,23 @@ export class NotificationRecipientResolver {
 
   /** Extra, non-restricted detail for a committee notification: the evaluation deadline from the STORED assignment (never from the event). */
   async describe(event: WorkflowEvent): Promise<string> {
+    if (event.type === "account.daily_summary") return this.#briefing(event);
     if (event.type !== "committee.assigned" && event.type !== "committee.assignment_changed" && event.type !== "committee.deadline_approaching") return "";
     const assignment = event.references.assignmentId ? await this.assignments.findById(event.references.assignmentId) : null;
     const deadline = assignment?.evaluationDeadline ?? null;
     return deadline === null ? "" : ` Deadline: ${deadline.toISOString().slice(0, 10)}.`;
+  }
+
+  /** The daily briefing is computed from the owner's own outstanding work; without the inbox wired it falls back to the fixed template text. */
+  async #briefing(event: WorkflowEvent): Promise<string> {
+    if (!this.workInbox) return "";
+    try {
+      const granted = await this.authorization.execute({ userId: event.entityId, permission: "tender:read" });
+      const snapshot = await this.workInbox.inbox({ userId: event.entityId, roleName: granted.user.roleName as RoleName }, event.occurredAt, MAX_WORK_ITEMS);
+      return buildDailyBriefing(snapshot, event.occurredAt);
+    } catch {
+      return "";
+    }
   }
 
   async #contract(contractId: string | undefined) {

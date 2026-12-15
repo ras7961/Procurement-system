@@ -24,7 +24,7 @@ The status rule was already correct: only an approved award decision moves a Clo
 1. **Timers in the web app.** Stages 7 and 10 had guard tests saying no timer or instrumentation hook exists in `src`. Auto-close needs one. The tests now allow exactly one: `src/infrastructure/scheduling/InProcessJobs.ts`, started from `src/instrumentation.ts`. Award reconciliation is still not started by the web app. The architecture test treats `src/instrumentation.ts` as a framework entry that may import only from `infrastructure/`.
 2. **AI and documents.** Stage 8 had a guard test saying the AI modules never touch documents. Reading bid attachments needs that. The test now allows exactly two files (`bidDocumentTexts.ts`, read-only: `findByEntity("bid")` + `get`; and `AIDecisionSupportUseCase.ts`). Attached text is passed to the model as untrusted, sanitised, length-limited sources, labelled by anonymous bid label. The AI still cannot score, rank or award, and its output is still validated.
 3. **No ODD interface changed.** An attempt to add `findPublishedDueBy` to `TenderRepositoryInterface` was reverted (the "exactly the ODD operations" test caught it); auto-close pages through the existing `findAll`.
-4. New workflow event types `account.login`, `account.password_changed` and entity type `user`.
+4. New workflow event types `account.daily_summary`, `account.password_changed` and entity type `user` (the daily briefing replaces a per-sign-in notification).
 
 ## Notification scope (what "everything" means here)
 
