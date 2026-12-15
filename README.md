@@ -10,15 +10,94 @@ Next.js (App Router) + React + TypeScript, MongoDB, llama.cpp llama-server (adde
 
 ## Getting started
 
-Requires Node.js 20.9 or newer (developed on Node 22) and a MongoDB server (local or Atlas).
+### Run it locally, step by step
+
+**Prerequisites**
+
+- **Node.js 20.9 or newer** (developed on Node 22) and npm.
+- **Git**.
+- **MongoDB** reachable from your machine: either a local server or a MongoDB Atlas cluster. For a quick local server with Docker:
+  ```bash
+  docker run -d --name procurement-mongo -p 27017:27017 mongo:7
+  ```
+
+**1. Clone the repository**
 
 ```bash
-npm install
-cp .env.example .env.local     # then set MONGODB_URI (and MONGODB_DB_NAME if you like)
-npm run dev                    # http://localhost:3000
+git clone https://github.com/ras7961/Procurement-system.git
+cd Procurement-system
 ```
 
-Check the foundation: open <http://localhost:3000/api/health>. It returns `200` when the configuration is valid and MongoDB is reachable, and `503` otherwise. The response never contains secrets or connection strings. Since Stage 22 it also reports the local AI server separately as `checks.ai` (`available`, `unavailable` or `not_configured`); an AI problem never makes the application unhealthy.
+**2. Install the packages**
+
+```bash
+npm ci          # clean install from package-lock.json (use "npm install" if you prefer)
+```
+
+**3. Create your environment file**
+
+Copy the template, then edit it:
+
+```bash
+# macOS / Linux / Git Bash
+cp .env.example .env.local
+
+# Windows PowerShell
+Copy-Item .env.example .env.local
+```
+
+Set at least these two values in `.env.local`:
+
+```env
+MONGODB_URI=mongodb://127.0.0.1:27017
+MONGODB_DB_NAME=procurement
+```
+
+For Atlas, use your `mongodb+srv://...` connection string. Everything else in `.env.example` is optional; the AI features stay off until you set `CLOUD_AI_API_KEY` (cloud, recommended) or `LLAMA_SERVER_URL` (local).
+
+**4. Create the roles** (once per database, before anyone registers; safe to repeat)
+
+```bash
+npm run seed:roles
+```
+
+**5. Start the application**
+
+```bash
+npm run dev
+```
+
+Open <http://localhost:3000>. Check the health endpoint at <http://localhost:3000/api/health>: it returns `200` when the configuration is valid and MongoDB is reachable, and `503` otherwise. The response never contains secrets or connection strings. Since Stage 22 it also reports the local AI server separately as `checks.ai` (`available`, `unavailable` or `not_configured`); an AI problem never makes the application unhealthy.
+
+**Optional: create an administrator** (there is no self-service admin sign-up)
+
+Set `ADMIN_EMAIL`, `ADMIN_FULL_NAME` and `ADMIN_PASSWORD` in `.env.local`, then:
+
+```bash
+npm run create:admin
+```
+
+**Optional: AI assistant.** The recommended setup is a **free cloud model as the primary provider**, with the local `llama-server` as the fallback. Cloud AI is tried first; if it is unreachable, rate-limited, times out or returns an invalid reply, the local model answers instead. Configure one or both:
+
+- **Cloud (recommended, fast, free tier).** [Google Gemini](https://aistudio.google.com/apikey) is the default: set `CLOUD_AI_API_KEY` and leave the rest, or override the OpenAI-compatible endpoint. Gemini 2.5 Flash has a free tier, a very large context (good for long procurement documents), fast responses and reliable JSON output. Alternatives with the same code: **Groq** (fastest; `CLOUD_AI_BASE_URL=https://api.groq.com/openai/v1`, `CLOUD_AI_MODEL=llama-3.3-70b-versatile`) or **OpenRouter** (`https://openrouter.ai/api/v1`, a `:free` model).
+- **Local (fallback).** Run a llama.cpp `llama-server` and set `LLAMA_SERVER_URL=http://localhost:8080` (plus an optional `LLAMA_MODEL_NAME`).
+
+```env
+CLOUD_AI_API_KEY=your-gemini-api-key
+LLAMA_SERVER_URL=http://localhost:8080
+```
+
+With neither configured, the assistant answers "unavailable" and every other feature keeps working. The cloud key stays server-side and is never returned by an HTTP endpoint or written to logs.
+
+**Optional: demo mode** with synthetic data in a separate database. Put the `.env.demo.example` values into `.env.local` (a `procurement_demo` database and a 12+ character `DEMO_SEED_PASSWORD`), then:
+
+```bash
+npm run demo:seed
+npm run demo:dev        # http://localhost:3100 with a yellow DEMO MODE banner
+```
+
+Useful checks before opening a pull request: `npm run typecheck`, `npm run lint`, `npm test`, or all three with `npm run verify`.
+
 
 ## Environment variables
 
@@ -34,7 +113,15 @@ Check the foundation: open <http://localhost:3000/api/health>. It returns `200` 
 | `JWT_ISSUER` / `JWT_AUDIENCE` | no | `procurement-system` / `procurement-system-api` | Token issuer and audience |
 | `JWT_ACCESS_TOKEN_TTL_SECONDS` | no | `3600` | Session IDLE timeout in seconds (60 to 3600), renewed by activity (Stage 20) |
 | `JWT_SESSION_MAX_LIFETIME_SECONDS` | no | `28800` | Absolute session lifetime from sign-in (60 to 28800 = 8 h), never extended; must be at least the idle timeout (Stage 20) |
-| `LLAMA_SERVER_URL` | for AI features | none | Origin of your local llama.cpp `llama-server` (for example `http://localhost:8080`; no path). Without it, or with `AI_ENABLED=false`, the AI assistant answers "unavailable" and everything else works. No API key is needed or stored |
+| `CLOUD_AI_ENABLED` | no | `true` | `false` disables the cloud provider (the local llama-server is then used alone) |
+| `CLOUD_AI_API_KEY` | for cloud AI | none | API key for the cloud provider. Setting it turns cloud AI on as the **primary** provider |
+| `CLOUD_AI_BASE_URL` | no | Gemini OpenAI endpoint | Full base URL including the API version path; `/chat/completions` is appended. Defaults to `https://generativelanguage.googleapis.com/v1beta/openai` |
+| `CLOUD_AI_MODEL` | no | `gemini-2.5-flash` | Model name sent to the cloud provider |
+| `CLOUD_AI_TIMEOUT_MS` | no | `60000` | Cloud request timeout, 1000 to 300000. On timeout the local fallback is tried |
+| `CLOUD_AI_MAX_OUTPUT_TOKENS` | no | `2048` | Longest cloud reply, 256 to 8192 |
+| `CLOUD_AI_TRANSLATION_MAX_OUTPUT_TOKENS` | no | `8192` | Longest cloud Amharic translation reply, 256 to 8192 |
+| `CLOUD_AI_TRANSLATION_TIMEOUT_MS` | no | `60000` | Cloud Amharic translation timeout, 1000 to 300000 |
+| `LLAMA_SERVER_URL` | fallback AI | none | Origin of your local llama.cpp `llama-server` (for example `http://localhost:8080`; no path). Used as the fallback when cloud AI is not configured or fails. Without it, or with `AI_ENABLED=false`, the AI assistant answers "unavailable" if the cloud is also off. No API key is needed or stored |
 | `LLAMA_MODEL_NAME` | no | none | A label for the model, shown on analyses (llama-server serves whichever GGUF it was started with) |
 | `LLAMA_SERVER_TIMEOUT_MS` | no | `60000` | AI request timeout, 1000 to 300000 |
 | `AI_ENABLED` | no | `true` | `false` switches the AI assistant off |

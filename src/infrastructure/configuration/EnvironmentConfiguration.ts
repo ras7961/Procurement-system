@@ -36,6 +36,16 @@ export const AI_TRANSLATION_TIMEOUT_DEFAULT_MS = 60000;
 /** The application's own origin, used to reject cross-site requests (CSRF). See APP_ORIGIN in .env.example. */
 export const DEFAULT_APP_ORIGIN = "http://localhost:3000";
 
+/**
+ * Cloud AI (optional, recommended for speed): any OpenAI-compatible chat-completions endpoint. The defaults target
+ * Google Gemini's free tier through its OpenAI compatibility layer, so only CLOUD_AI_API_KEY is required to turn it on.
+ * The local llama-server stays as the fallback when the cloud is unavailable, rate-limited or slow.
+ */
+export const CLOUD_AI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
+export const CLOUD_AI_DEFAULT_MODEL = "gemini-2.5-flash";
+export const CLOUD_AI_TIMEOUT_DEFAULT_MS = 60000;
+export const CLOUD_AI_MAX_OUTPUT_TOKENS_DEFAULT = 2048;
+
 /** True for a bare http(s) origin: scheme, host and optional port, with no path, query or trailing slash. */
 function isHttpOrigin(value: string): boolean {
   try {
@@ -88,6 +98,18 @@ const configurationSchema = z
     // English → Amharic translation: a larger reply budget (Amharic is token-heavy) and its own timeout. Optional; defaults are safe.
     AI_TRANSLATION_MAX_OUTPUT_TOKENS: z.coerce.number().int("must be a whole number").min(256, "must be at least 256").max(8192, "must be at most 8192").default(AI_TRANSLATION_MAX_OUTPUT_TOKENS_DEFAULT),
     AI_TRANSLATION_TIMEOUT_MS: z.coerce.number().int("must be a whole number of milliseconds").min(1000, "must be at least 1000").max(300000, "must be at most 300000").default(AI_TRANSLATION_TIMEOUT_DEFAULT_MS),
+    // Cloud AI (optional, primary when configured): any OpenAI-compatible endpoint. Without a key the local llama-server is used alone.
+    CLOUD_AI_ENABLED: z.enum(["true", "false"], { message: "must be true or false" }).default("true"),
+    CLOUD_AI_BASE_URL: z
+      .string()
+      .refine((value) => /^https?:\/\/[^\s]+$/.test(value), "must be an http(s) URL such as https://generativelanguage.googleapis.com/v1beta/openai")
+      .optional(),
+    CLOUD_AI_API_KEY: z.string().trim().min(1, "must not be empty").optional(),
+    CLOUD_AI_MODEL: z.string().trim().min(1, "must not be empty").max(200, "must be at most 200 characters").optional(),
+    CLOUD_AI_TIMEOUT_MS: z.coerce.number().int("must be a whole number of milliseconds").min(1000, "must be at least 1000").max(300000, "must be at most 300000").default(CLOUD_AI_TIMEOUT_DEFAULT_MS),
+    CLOUD_AI_MAX_OUTPUT_TOKENS: z.coerce.number().int("must be a whole number").min(256, "must be at least 256").max(8192, "must be at most 8192").default(CLOUD_AI_MAX_OUTPUT_TOKENS_DEFAULT),
+    CLOUD_AI_TRANSLATION_MAX_OUTPUT_TOKENS: z.coerce.number().int("must be a whole number").min(256, "must be at least 256").max(8192, "must be at most 8192").default(AI_TRANSLATION_MAX_OUTPUT_TOKENS_DEFAULT),
+    CLOUD_AI_TRANSLATION_TIMEOUT_MS: z.coerce.number().int("must be a whole number of milliseconds").min(1000, "must be at least 1000").max(300000, "must be at most 300000").default(AI_TRANSLATION_TIMEOUT_DEFAULT_MS),
     JWT_ISSUER: z.string().min(1, "must not be empty").default("procurement-system"),
     JWT_AUDIENCE: z.string().min(1, "must not be empty").default("procurement-system-api"),
     JWT_ACCESS_TOKEN_TTL_SECONDS: z.coerce
@@ -153,6 +175,23 @@ export interface AISettings {
   /** Stage 22: operator-declared per-request context (tokens), or null. A cap on what /props reports and the fallback when /props is unavailable. */
   readonly contextTokens: number | null;
   /** English → Amharic translation: its own timeout and (larger) reply budget. */
+  readonly translationTimeoutMs: number;
+  readonly translationMaxOutputTokens: number;
+}
+
+/**
+ * Cloud AI settings (optional primary provider). Any OpenAI-compatible chat-completions endpoint works
+ * (Gemini's OpenAI layer by default, or Groq/OpenRouter/OpenAI). `null` means no cloud AI is configured.
+ */
+export interface CloudAISettings {
+  readonly provider: "openai-compatible";
+  readonly enabled: boolean;
+  /** Full base URL including the API version path; `/chat/completions` is appended. No trailing slash. */
+  readonly baseUrl: string;
+  readonly apiKey: string;
+  readonly modelName: string;
+  readonly timeoutMs: number;
+  readonly maxOutputTokens: number;
   readonly translationTimeoutMs: number;
   readonly translationMaxOutputTokens: number;
 }
@@ -238,6 +277,32 @@ export class EnvironmentConfiguration {
   getAISettings(): AISettings {
     const c = this.loadConfiguration();
     return { provider: "llama.cpp", enabled: c.AI_ENABLED === "true", baseUrl: c.LLAMA_SERVER_URL ?? null, modelName: c.LLAMA_MODEL_NAME ?? null, timeoutMs: c.LLAMA_SERVER_TIMEOUT_MS, maxOutputTokens: c.AI_MAX_OUTPUT_TOKENS, probeTimeoutMs: c.AI_HEALTH_TIMEOUT_MS, contextTokens: c.LLAMA_CONTEXT_TOKENS ?? null, translationTimeoutMs: c.AI_TRANSLATION_TIMEOUT_MS, translationMaxOutputTokens: c.AI_TRANSLATION_MAX_OUTPUT_TOKENS };
+  }
+
+  /**
+   * The cloud AI settings, or null when cloud AI is off or no API key is set. This never throws: an unreadable
+   * configuration simply means "no cloud AI", and the app falls back to the local llama-server.
+   * The API key is never logged or returned by any HTTP endpoint.
+   */
+  getCloudAISettings(): CloudAISettings | null {
+    let c: AppConfiguration;
+    try {
+      c = this.loadConfiguration();
+    } catch {
+      return null;
+    }
+    if (c.CLOUD_AI_ENABLED !== "true" || c.CLOUD_AI_API_KEY === undefined) return null;
+    return {
+      provider: "openai-compatible",
+      enabled: true,
+      baseUrl: (c.CLOUD_AI_BASE_URL ?? CLOUD_AI_DEFAULT_BASE_URL).replace(/\/+$/, ""),
+      apiKey: c.CLOUD_AI_API_KEY,
+      modelName: c.CLOUD_AI_MODEL ?? CLOUD_AI_DEFAULT_MODEL,
+      timeoutMs: c.CLOUD_AI_TIMEOUT_MS,
+      maxOutputTokens: c.CLOUD_AI_MAX_OUTPUT_TOKENS,
+      translationTimeoutMs: c.CLOUD_AI_TRANSLATION_TIMEOUT_MS,
+      translationMaxOutputTokens: c.CLOUD_AI_TRANSLATION_MAX_OUTPUT_TOKENS,
+    };
   }
 
   /** Returns a raw value, or undefined when it is not set. */

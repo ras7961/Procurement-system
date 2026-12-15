@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
 import { AnswerText } from "@/presentation/ai/AnswerText";
 import { AssistantNextSteps } from "./AssistantNextSteps";
@@ -21,9 +21,6 @@ const startOfToday = (): number => {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 };
 
-const MIN_W = 320, MIN_H = 240, EDGE = 16, BOTTOM_GAP = 120;
-const clampSize = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
-
 /**
  * Stage 18/23/24 as a panel: the role-based AI assistant lives in a collapsible chat sidebar on every page instead of a navbar link. It opens with
  * a deterministic "today's tasks / left from yesterday" briefing built from the user's own work inbox (no model involved), then answers questions
@@ -38,50 +35,11 @@ export function AssistantSidebar() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [briefing, setBriefing] = useState<Briefing>({ kind: "idle" });
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [briefOpen, setBriefOpen] = useState(true);
   const nextId = useRef(1);
   const generation = useRef(0);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const dock = useRef<HTMLElement>(null);
-  const drag = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
-
-  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const el = dock.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    drag.current = { x: e.clientX, y: e.clientY, width: rect.width, height: rect.height };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const moveResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    setSize({
-      width: clampSize(d.width + (d.x - e.clientX), MIN_W, window.innerWidth - 2 * EDGE),
-      height: clampSize(d.height + (d.y - e.clientY), MIN_H, window.innerHeight - BOTTOM_GAP),
-    });
-  };
-  const endResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-    drag.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-  };
-  const resizeByKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const el = dock.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const step = e.shiftKey ? 60 : 20;
-    let { width, height } = rect;
-    if (e.key === "ArrowLeft") width += step;
-    else if (e.key === "ArrowRight") width -= step;
-    else if (e.key === "ArrowUp") height += step;
-    else if (e.key === "ArrowDown") height -= step;
-    else return;
-    e.preventDefault();
-    setSize({
-      width: clampSize(width, MIN_W, window.innerWidth - 2 * EDGE),
-      height: clampSize(height, MIN_H, window.innerHeight - BOTTOM_GAP),
-    });
-  };
 
   useEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [messages, busy, briefing]);
   useEffect(() => { const el = input.current; if (el) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 140)}px`; } }, [draft]);
@@ -105,6 +63,7 @@ export function AssistantSidebar() {
     const asked: ChatMessage = { id: nextId.current++, role: "user", text: question };
     setProblem(null); setDraft(""); setBusy(true);
     setMessages([...base, asked]);
+    setBriefOpen(false);
     void api<AssistantAnswer>("POST", "/api/assistant", { question, history: historyFor(base) }).then((r) => {
       if (generation.current !== askedAt) return;
       setBusy(false);
@@ -117,7 +76,7 @@ export function AssistantSidebar() {
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (!busy) send(draft, messages); };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (isSendKey(e.nativeEvent)) { e.preventDefault(); submit(); } };
   const retry = (m: ChatMessage) => { if (busy || !m.retryOf) return; send(m.retryOf, messages.slice(0, -2)); };
-  const newChat = () => { generation.current += 1; setMessages([]); setDraft(""); setProblem(null); setBusy(false); };
+  const newChat = () => { generation.current += 1; setMessages([]); setDraft(""); setProblem(null); setBusy(false); setBriefOpen(true); };
   const planDay = () => { if (!busy) send(PLAN_QUESTION, messages); };
 
   if (me === null || me === undefined || pathname === "/assistant" || pathname === "/account/password") return null;
@@ -136,25 +95,10 @@ export function AssistantSidebar() {
       {open && (
         <aside
           id="assistant-dock"
-          ref={dock}
-          className={`assistant-dock${size ? " assistant-dock-resized" : ""}`}
-          style={size ? ({ "--dock-w": `${size.width}px`, "--dock-h": `${size.height}px` } as CSSProperties) : undefined}
+          className="assistant-dock"
           role="complementary"
           aria-label="AI assistant"
         >
-          <div
-            className="assistant-dock-resizer"
-            role="separator"
-            aria-label="Resize the assistant panel"
-            aria-orientation="horizontal"
-            title="Drag to resize"
-            tabIndex={0}
-            onPointerDown={startResize}
-            onPointerMove={moveResize}
-            onPointerUp={endResize}
-            onPointerCancel={endResize}
-            onKeyDown={resizeByKey}
-          />
           <header className="assistant-dock-head">
             <div>
               <p className="assistant-dock-title">AI assistant</p>
@@ -166,22 +110,30 @@ export function AssistantSidebar() {
             </div>
           </header>
 
-          <div className="assistant-brief" aria-live="polite">
+          <div className={`assistant-brief${briefOpen ? "" : " assistant-brief-collapsed"}`} aria-live="polite">
             <div className="assistant-brief-head">
-              <p className="assistant-brief-title">Today&apos;s tasks</p>
+              <button type="button" className="assistant-brief-toggle" aria-expanded={briefOpen} aria-controls="assistant-brief-body" onClick={() => setBriefOpen((v) => !v)}>
+                <span className="assistant-brief-title">Today&apos;s tasks</span>
+                {!briefOpen && data && data.totalAwaiting > 0 && <span className="assistant-brief-pill">{data.totalAwaiting} waiting</span>}
+                <span className="assistant-brief-caret" aria-hidden="true">{briefOpen ? "▾" : "▸"}</span>
+              </button>
               <button type="button" className="assistant-brief-plan" onClick={planDay} disabled={busy}>Plan my day with AI</button>
             </div>
-            {(briefing.kind === "loading" || briefing.kind === "idle") && <p className="assistant-brief-note">Preparing your briefing…</p>}
-            {briefing.kind === "error" && <p className="assistant-brief-note">Your briefing could not be loaded. Open the dashboard to see your work.</p>}
-            {data && data.totalAwaiting === 0 && <p className="assistant-brief-note">{data.summary}</p>}
-            {data && data.totalAwaiting > 0 && (
-              <>
-                <p className="assistant-brief-summary">{data.summary}</p>
-                <ul className="assistant-brief-list">
-                  {data.badges.slice(0, 4).map((b) => <li key={b.sectionHref}><a href={b.sectionHref}>{b.label}</a><span className="assistant-brief-count">{b.count}</span></li>)}
-                </ul>
-                {leftover.length > 0 && <p className="assistant-brief-left">Left from before today: {leftover.length} {leftover.length === 1 ? "item" : "items"}, e.g. {leftover[0]!.title}.</p>}
-              </>
+            {briefOpen && (
+              <div id="assistant-brief-body" className="assistant-brief-body">
+                {(briefing.kind === "loading" || briefing.kind === "idle") && <p className="assistant-brief-note">Preparing your briefing…</p>}
+                {briefing.kind === "error" && <p className="assistant-brief-note">Your briefing could not be loaded. Open the dashboard to see your work.</p>}
+                {data && data.totalAwaiting === 0 && <p className="assistant-brief-note">{data.summary}</p>}
+                {data && data.totalAwaiting > 0 && (
+                  <>
+                    <p className="assistant-brief-summary">{data.summary}</p>
+                    <ul className="assistant-brief-list">
+                      {data.badges.slice(0, 4).map((b) => <li key={b.sectionHref}><a href={b.sectionHref}>{b.label}</a><span className="assistant-brief-count">{b.count}</span></li>)}
+                    </ul>
+                    {leftover.length > 0 && <p className="assistant-brief-left">Left from before today: {leftover.length} {leftover.length === 1 ? "item" : "items"}, e.g. {leftover[0]!.title}.</p>}
+                  </>
+                )}
+              </div>
             )}
           </div>
 

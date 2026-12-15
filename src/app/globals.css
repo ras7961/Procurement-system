@@ -468,22 +468,24 @@ body:has(.landing) .app-header.signed-out .app-brand { display: none; }
 /* ---------- AI assistant as a collapsible sidebar (replaces the navbar link) ---------- */
 .assistant-launcher { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 60; display: inline-flex; align-items: center; gap: 6px; padding: 12px 18px; border-radius: 999px; border: 1px solid var(--green); background: var(--green); color: #fff; font-weight: 700; cursor: pointer; box-shadow: var(--shadow-md); }
 .assistant-launcher:hover { background: var(--green-deep); }
-.assistant-dock { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 61; width: var(--dock-w, min(390px, calc(100vw - 2 * var(--space-4)))); height: var(--dock-h, auto); max-height: calc(100dvh - 120px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg, var(--shadow-md)); overflow: hidden; animation: assistant-rise 0.22s var(--ease) both; }
+.assistant-dock { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 61; width: min(390px, calc(100vw - 2 * var(--space-4))); height: min(560px, calc(100dvh - 120px)); max-height: calc(100dvh - 120px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg, var(--shadow-md)); overflow: hidden; animation: assistant-rise 0.22s var(--ease) both; }
 @keyframes assistant-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
-.assistant-dock-resizer { position: absolute; top: 0; left: 0; z-index: 2; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; border-radius: var(--radius-lg) 0 0 0; }
-.assistant-dock-resizer::before { content: ""; position: absolute; top: 5px; left: 5px; width: 9px; height: 9px; border-top: 2px solid rgba(255, 255, 255, 0.85); border-left: 2px solid rgba(255, 255, 255, 0.85); border-top-left-radius: 4px; }
-.assistant-dock-resizer:hover::before, .assistant-dock-resizer:focus-visible::before { border-color: var(--gold); }
-.assistant-dock-resizer:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
-.assistant-dock-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 14px; background: linear-gradient(135deg, var(--green-deep), var(--green) 70%); color: #fff; }
+.assistant-dock-head { position: sticky; top: 0; z-index: 3; flex: 0 0 auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 14px; background: linear-gradient(135deg, var(--green-deep), var(--green) 70%); color: #fff; }
 .assistant-dock-title { margin: 0; font-weight: 700; }
 .assistant-dock-role { margin: 0; font-size: 12px; opacity: 0.8; }
 .assistant-dock-actions { display: flex; gap: 6px; }
 .assistant-dock-btn { padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.4); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
 .assistant-dock-btn:hover:not(:disabled) { background: var(--gold); border-color: var(--gold); color: #3b2700; }
 .assistant-dock-btn:disabled { opacity: 0.5; cursor: default; }
-.assistant-brief { padding: 10px 14px; border-bottom: 1px solid var(--border-soft); background: var(--surface-alt); }
+.assistant-brief { flex: 0 0 auto; max-height: 40dvh; overflow-y: auto; padding: 10px 14px; border-bottom: 1px solid var(--border-soft); background: var(--surface-alt); }
+.assistant-brief-collapsed { padding-bottom: 10px; }
 .assistant-brief-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.assistant-brief-title { margin: 0; font-weight: 700; color: var(--green-deep); }
+.assistant-brief-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--green-deep); font-weight: 700; }
+.assistant-brief-toggle:hover:not(:disabled) { background: none; transform: none; box-shadow: none; color: var(--green-deep); }
+.assistant-brief-toggle:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 6px; }
+.assistant-brief-toggle .assistant-brief-title { margin: 0; font-weight: 700; color: inherit; }
+.assistant-brief-caret { font-size: 11px; color: var(--muted); }
+.assistant-brief-pill { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #3b2700; background: var(--gold-soft); }
 .assistant-brief-plan { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .assistant-brief-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 .assistant-brief-summary { margin: 6px 0; font-size: var(--fs-sm); }
@@ -492,18 +494,32 @@ body:has(.landing) .app-header.signed-out .app-brand { display: none; }
 .assistant-brief-list a { color: var(--link); }
 .assistant-brief-count { font-weight: 700; color: var(--green-deep); }
 .assistant-brief-left { margin: 6px 0 0; font-size: 12px; color: var(--warn); }
-.assistant-dock-log { height: auto; flex: 1; min-height: 160px; max-height: 42dvh; }
+.assistant-dock-log { height: auto; flex: 1 1 auto; min-height: 0; max-height: none; }
 .assistant-dock .chat-empty { text-align: left; }
 .assistant-dock .chat-empty-hint { font-size: var(--fs-sm); }
 .assistant-dock .chat-chips { justify-content: flex-start; }
-.assistant-dock-composer { padding: 10px; }
-.assistant-dock-composer textarea { min-height: 40px; }
-@media (min-width: 641px) {
-  .assistant-dock-resized .assistant-dock-log { max-height: none; }
-}
+.assistant-dock-composer { flex: 0 0 auto; padding: 10px; }
+.assistant-dock-composer textarea { min-height: 40px; font-size: 13px; }
+/* Compact typography inside the small assistant window (the full /assistant page keeps the larger sizes). */
+.assistant-dock { font-size: 13px; }
+.assistant-dock .chat-log { gap: 8px; padding: 10px; }
+.assistant-dock .chat-msg { max-width: 90%; padding: 7px 10px; border-radius: 12px; font-size: 13px; line-height: 1.4; }
+.assistant-dock .chat-who { font-size: 10px; margin-bottom: 1px; }
+.assistant-dock .chat-details, .assistant-dock .chat-details blockquote { font-size: 12px; }
+.assistant-dock .chat-meta { font-size: 11px; }
+.assistant-dock .chat-empty-title { font-size: 1rem; }
+.assistant-dock .chat-empty-hint { font-size: 12px; margin-bottom: 10px; }
+.assistant-dock .chat-chip { padding: 6px 10px; font-size: 12px; }
+.assistant-dock .chat-steps-title, .assistant-dock .chat-blockers-title { font-size: 11px; }
+.assistant-dock .chat-step { padding: 6px 8px; gap: 6px; font-size: 12px; }
+.assistant-dock .chat-step-priority, .assistant-dock .chat-step-where, .assistant-dock .chat-step-due { font-size: 11px; }
+.assistant-dock .chat-blockers ul { font-size: 12px; }
+.assistant-dock .chat-feedback-label, .assistant-dock .chat-feedback-btn, .assistant-dock .chat-feedback-toggle { font-size: 11px; }
+.assistant-dock .chat-feedback-comment { font-size: 12px; }
+.assistant-dock .chat-feedback-saved, .assistant-dock .chat-feedback-error { font-size: 11px; }
+.assistant-dock .chat-limit { font-size: 11px; }
 @media (max-width: 640px) {
   .assistant-launcher { right: var(--space-3); bottom: var(--space-3); padding: 10px 14px; }
-  .assistant-dock { right: 0; left: 0; bottom: 0; width: 100%; height: auto; max-height: 88dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
-  .assistant-dock-resizer { display: none; }
-  .assistant-dock-log { max-height: 36dvh; }
+  .assistant-dock { right: 0; left: 0; bottom: 0; width: 100%; height: min(88dvh, 720px); max-height: 88dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .assistant-dock-log { max-height: none; }
 }

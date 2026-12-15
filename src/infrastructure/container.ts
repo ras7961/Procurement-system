@@ -130,6 +130,8 @@ import { ContractAdministrationUseCase } from "@/usecases/contract/ContractAdmin
 import { SupplierPerformanceUseCase } from "@/usecases/performance/SupplierPerformanceUseCase";
 import { LlamaServerAIServiceAdapter } from "@/infrastructure/ai/LlamaServerAIServiceAdapter";
 import { LlamaServerStatus } from "@/infrastructure/ai/LlamaServerStatus";
+import { OpenAICompatibleCloudAIServiceAdapter } from "@/infrastructure/ai/OpenAICompatibleCloudAIServiceAdapter";
+import { FailoverAIServiceAdapter } from "@/infrastructure/ai/FailoverAIServiceAdapter";
 import type { AIAnalysisRepositoryInterface } from "@/interfaces/repositories/AIAnalysisRepositoryInterface";
 import type { AIServiceInterface } from "@/interfaces/services/AIServiceInterface";
 import { MongoAIAnalysisRepository } from "@/repositories/MongoAIAnalysisRepository";
@@ -402,7 +404,15 @@ export function createContainer(source: Readonly<Record<string, string | undefin
   const aiAnalysisRepository = new MongoAIAnalysisRepository(mongoDB);
   // Stage 22: one status client shared by the adapter (context budgeting) and the health probe, so /props and /health are cached once.
   const llamaStatus = new LlamaServerStatus(() => configuration.getAISettings());
-  const aiService = new LlamaServerAIServiceAdapter(() => configuration.getAISettings(), { status: llamaStatus });
+  const localAI = new LlamaServerAIServiceAdapter(() => configuration.getAISettings(), { status: llamaStatus });
+  // Cloud AI is the primary provider when a key is configured; the local llama-server stays as the fallback.
+  const cloudAISettings = configuration.getCloudAISettings();
+  const aiService = cloudAISettings
+    ? new FailoverAIServiceAdapter(
+        [{ name: "cloud", ai: new OpenAICompatibleCloudAIServiceAdapter(cloudAISettings) }, { name: "local", ai: localAI }],
+        ({ from, to }) => logger.logWarning("AI provider unavailable; using the fallback.", { from, to }),
+      )
+    : localAI;
 
   const procurementRequestRepository = new MongoProcurementRequestRepository(mongoDB);
   const procurementRequests = new ProcurementRequestUseCase(authorize, procurementRequestRepository, userRepository, roleRepository, tenderManagement, generateId);
