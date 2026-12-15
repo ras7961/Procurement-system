@@ -42,7 +42,7 @@ export const DEFAULT_APP_ORIGIN = "http://localhost:3000";
  * The local llama-server stays as the fallback when the cloud is unavailable, rate-limited or slow.
  */
 export const CLOUD_AI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
-export const CLOUD_AI_DEFAULT_MODEL = "gemini-2.5-flash";
+export const CLOUD_AI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
 export const CLOUD_AI_TIMEOUT_DEFAULT_MS = 60000;
 export const CLOUD_AI_MAX_OUTPUT_TOKENS_DEFAULT = 2048;
 

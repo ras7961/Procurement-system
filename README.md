@@ -79,7 +79,7 @@ npm run create:admin
 
 **Optional: AI assistant.** The recommended setup is a **free cloud model as the primary provider**, with the local `llama-server` as the fallback. Cloud AI is tried first; if it is unreachable, rate-limited, times out or returns an invalid reply, the local model answers instead. Configure one or both:
 
-- **Cloud (recommended, fast, free tier).** [Google Gemini](https://aistudio.google.com/apikey) is the default: set `CLOUD_AI_API_KEY` and leave the rest, or override the OpenAI-compatible endpoint. Gemini 2.5 Flash has a free tier, a very large context (good for long procurement documents), fast responses and reliable JSON output. Alternatives with the same code: **Groq** (fastest; `CLOUD_AI_BASE_URL=https://api.groq.com/openai/v1`, `CLOUD_AI_MODEL=llama-3.3-70b-versatile`) or **OpenRouter** (`https://openrouter.ai/api/v1`, a `:free` model).
+- **Cloud (recommended, fast, free tier).** [Google Gemini](https://aistudio.google.com/apikey) is the default: set `CLOUD_AI_API_KEY` and leave the rest, or override the OpenAI-compatible endpoint. Gemini 3.5 Flash Lite (the default) has a free tier, a very large context (good for long procurement documents), fast responses and reliable JSON output. Alternatives with the same code: **Groq** (fastest; `CLOUD_AI_BASE_URL=https://api.groq.com/openai/v1`, `CLOUD_AI_MODEL=llama-3.3-70b-versatile`) or **OpenRouter** (`https://openrouter.ai/api/v1`, a `:free` model).
 - **Local (fallback).** Run a llama.cpp `llama-server` and set `LLAMA_SERVER_URL=http://localhost:8080` (plus an optional `LLAMA_MODEL_NAME`).
 
 ```env
@@ -116,7 +116,7 @@ Useful checks before opening a pull request: `npm run typecheck`, `npm run lint`
 | `CLOUD_AI_ENABLED` | no | `true` | `false` disables the cloud provider (the local llama-server is then used alone) |
 | `CLOUD_AI_API_KEY` | for cloud AI | none | API key for the cloud provider. Setting it turns cloud AI on as the **primary** provider |
 | `CLOUD_AI_BASE_URL` | no | Gemini OpenAI endpoint | Full base URL including the API version path; `/chat/completions` is appended. Defaults to `https://generativelanguage.googleapis.com/v1beta/openai` |
-| `CLOUD_AI_MODEL` | no | `gemini-2.5-flash` | Model name sent to the cloud provider |
+| `CLOUD_AI_MODEL` | no | `gemini-3.5-flash-lite` | Model name sent to the cloud provider |
 | `CLOUD_AI_TIMEOUT_MS` | no | `60000` | Cloud request timeout, 1000 to 300000. On timeout the local fallback is tried |
 | `CLOUD_AI_MAX_OUTPUT_TOKENS` | no | `2048` | Longest cloud reply, 256 to 8192 |
 | `CLOUD_AI_TRANSLATION_MAX_OUTPUT_TOKENS` | no | `8192` | Longest cloud Amharic translation reply, 256 to 8192 |
