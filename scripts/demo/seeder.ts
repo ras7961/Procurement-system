@@ -15,7 +15,7 @@ import { MongoRoleRepository } from "@/repositories/MongoRoleRepository";
 import { SeedRolesUseCase } from "@/usecases/authorization/SeedRolesUseCase";
 import { provisionAccount } from "@/usecases/authentication/provisionAccount";
 import { InProcessApi } from "./inProcessApi";
-import { ADMIN, APPROVER_FOR, BROKERS, COMMITTEE, SCORE_TABLE, SUPPLIERS, TENDERS, type DemoPerson, type DemoTender } from "./data";
+import { ADMIN, ALL_PEOPLE, APPROVER_FOR, BROKERS, COMMITTEE, SCORE_TABLE, SUPPLIERS, TENDERS, type DemoPerson, type DemoTender } from "./data";
 
 export const DEMO_MARKER_COLLECTION = "demo_seed_state";
 const MARKER_ID = "demo-seed";
@@ -254,7 +254,7 @@ export async function seedDemoDatabase(settings: DemoDatabaseSettings, password:
     for (const t of TENDERS.filter((x) => ["closed", "evaluating", "pending-award", "approved-contract", "returned", "rejected"].includes(x.stage))) {
       const tid = tenderIds.get(t.key)!;
       const members = t.stage === "evaluating" ? ["committee1", "committee2", "committee3", "committee4"] : ["committee1", "committee2", "committee3"];
-      for (const member of members) await api.must(`assign ${member} to ${t.key}`, "admin", "POST", `/tenders/${tid}/committee`, { evaluatorId: userIds.get(member) });
+      for (const member of members) await api.must(`assign ${member} to ${t.key}`, "admin", "POST", `/tenders/${tid}/committee`, { evaluatorEmail: ALL_PEOPLE.find((p) => p.key === member)!.email });
       for (const member of members) {
         const conflict = t.key === "T5" && member === "committee4";
         await api.must(`declaration ${member} ${t.key}`, member, "POST", `/tenders/${tid}/committee/declaration`, conflict ? { hasConflict: true, details: "Former employer of one of the bidders (synthetic example)." } : { hasConflict: false });

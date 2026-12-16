@@ -159,7 +159,7 @@ export function CommitteePage({ tenderId }: { tenderId: string }) {
     ? api<{ assignments: Array<AssignmentDto & { tender: { tenderId: string } }> }>("GET", "/api/committee/assignments").then((r) => (r.ok ? { ...r, data: { assignments: r.data.assignments.filter((a) => a.tender.tenderId === tenderId) } } : r))
     : api<unknown>("GET", `/api/tenders/${encodeURIComponent(tenderId)}/committee`), [tenderId, own]);
   const state = me === undefined ? ({ kind: "loading" } as const) : fetched;
-  const [evaluatorId, setEvaluatorId] = useState("");
+  const [evaluatorEmail, setEvaluatorEmail] = useState("");
   const [remove, setRemove] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [details, setDetails] = useState("");
@@ -200,9 +200,9 @@ export function CommitteePage({ tenderId }: { tenderId: string }) {
               </section>
             )}
             {manage && (
-              <form onSubmit={(e) => { e.preventDefault(); if (busy || evaluatorId.trim() === "") return; setBusy(true); void api("POST", base, { evaluatorId: evaluatorId.trim() }).then((r) => { done(r); if (r.ok) setEvaluatorId(""); }); }} style={{ marginTop: 16, maxWidth: 480 }}>
-                <Field label="Assign a member (Evaluation Committee user ID)" id="evaluatorId"><input id="evaluatorId" value={evaluatorId} onChange={(e) => setEvaluatorId(e.target.value)} style={inputStyle} /></Field>
-                <Btn type="submit" disabled={busy || evaluatorId.trim() === ""}>Assign</Btn>
+              <form onSubmit={(e) => { e.preventDefault(); if (busy || evaluatorEmail.trim() === "") return; setBusy(true); void api("POST", base, { evaluatorEmail: evaluatorEmail.trim() }).then((r) => { done(r); if (r.ok) setEvaluatorEmail(""); }); }} style={{ marginTop: 16, maxWidth: 480 }}>
+                <Field label="Assign a member (Evaluation Committee email)" id="evaluatorEmail"><input id="evaluatorEmail" type="email" value={evaluatorEmail} onChange={(e) => setEvaluatorEmail(e.target.value)} style={inputStyle} /></Field>
+                <Btn type="submit" disabled={busy || evaluatorEmail.trim() === ""}>Assign</Btn>
               </form>
             )}
             {remove && <ConfirmDialog title="Remove this member?" body="The member loses access to this tender's bids and evaluations." confirmLabel="Remove" busy={busy} onCancel={() => setRemove(null)} onConfirm={() => { setBusy(true); void api("DELETE", `${base}/${encodeURIComponent(remove)}`).then(done); }} />}

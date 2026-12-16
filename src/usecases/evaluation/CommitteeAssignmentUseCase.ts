@@ -35,6 +35,13 @@ export interface AssignmentInput {
   evaluatorId: string;
 }
 
+export interface AssignMemberInput {
+  actingUserId: string;
+  tenderId: string;
+  evaluatorEmail?: string;
+  evaluatorId?: string;
+}
+
 const ASSIGNABLE_TENDER_STATUSES = ["Draft", "Published", "Closed"];
 
 export class CommitteeAssignmentUseCase {
@@ -50,19 +57,22 @@ export class CommitteeAssignmentUseCase {
     private readonly events: WorkflowEventRecorderInterface = noWorkflowEvents,
   ) {}
 
-  async assignMember(input: AssignmentInput) {
+  async assignMember(input: AssignMemberInput) {
     const admin = await this.requireAdministrator(input?.actingUserId);
     const tender = await this.requireChangeableTender(input.tenderId);
-    const evaluatorId = this.requireId(input.evaluatorId, "evaluatorId");
+    const email = typeof input.evaluatorEmail === "string" ? input.evaluatorEmail.trim() : "";
+    if (email === "" && input.evaluatorId === undefined) throw new InvalidCommitteeAssignmentException(["the evaluator email is required"]);
 
-    const user = await this.users.findById(evaluatorId);
+    const user = email !== ""
+      ? await this.users.findByEmail(this.requireEmail(email))
+      : await this.users.findById(this.requireId(input.evaluatorId, "evaluatorId"));
     const role = user ? await this.roles.findById(user.roleId) : null;
-    if (user === null || role === null) throw new InvalidCommitteeAssignmentException(["the user does not exist"]);
+    if (user === null || role === null) throw new InvalidCommitteeAssignmentException([email !== "" ? "no user was found for that email" : "the user does not exist"]);
     if (role.roleName !== "Evaluation Committee") throw new InvalidCommitteeAssignmentException(["only Evaluation Committee users can be assigned"]);
     if (user.status !== "Active") throw new InvalidCommitteeAssignmentException(["only an Active user can be assigned"]);
 
     const created = await this.assignments.create(
-      CommitteeAssignment.assign({ assignmentId: this.newId(), tenderId: tender.tenderId, evaluatorId, assignedBy: admin.userId, now: this.clock() }),
+      CommitteeAssignment.assign({ assignmentId: this.newId(), tenderId: tender.tenderId, evaluatorId: user.userId, assignedBy: admin.userId, now: this.clock() }),
     );
     await this.#record("committee.assigned", created.assignmentId, created.tenderId, admin.userId);
     return created.toJSON();
@@ -155,5 +165,11 @@ export class CommitteeAssignmentUseCase {
   private requireId(value: unknown, field: string): string {
     if (typeof value !== "string" || !/^\S{1,100}$/.test(value)) throw new InvalidCommitteeAssignmentException([`${field} is required (1 to 100 characters, no spaces)`]);
     return value;
+  }
+
+  private requireEmail(value: string): string {
+    const email = value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new InvalidCommitteeAssignmentException(["the evaluator email is not valid"]);
+    return email;
   }
 }

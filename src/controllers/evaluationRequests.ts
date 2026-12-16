@@ -15,6 +15,7 @@ import { ApiRequestException } from "./apiResponse";
  */
 const text = z.string({ error: (issue) => (issue.input === undefined ? "is required" : "must be a string") });
 const id = text.trim().min(1, "is required").max(100, "must be at most 100 characters").regex(/^\S+$/, "must not contain spaces");
+const email = text.trim().toLowerCase().min(1, "is required").max(254, "must be at most 254 characters").regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "must be a valid email address");
 const num = (label: string) => z.number({ error: () => `${label} must be a number` }).finite(`${label} must be finite`).min(0, `${label} must be 0 or more`).max(MAX_SCORE, `${label} must be at most ${MAX_SCORE}`);
 
 function parse<T extends z.ZodType>(schema: T, body: unknown): z.output<T> {
@@ -27,7 +28,10 @@ function parse<T extends z.ZodType>(schema: T, body: unknown): z.output<T> {
   throw new ApiRequestException("INVALID_REQUEST", `The request is invalid: ${[...problems].join("; ")}.`);
 }
 
-const assignSchema = z.object({ evaluatorId: id }).strict();
+const assignSchema = z
+  .object({ evaluatorEmail: email.optional(), evaluatorId: id.optional() })
+  .strict()
+  .refine((data) => (data.evaluatorEmail === undefined) !== (data.evaluatorId === undefined), { message: "provide either evaluatorEmail or evaluatorId", path: ["evaluatorEmail"] });
 const declarationSchema = z.object({ hasConflict: z.boolean({ error: () => "hasConflict must be true or false" }), details: text.max(CONFLICT_DETAILS_MAX_LENGTH, `must be at most ${CONFLICT_DETAILS_MAX_LENGTH} characters`).optional() }).strict();
 const methodologySchema = z
   .object({

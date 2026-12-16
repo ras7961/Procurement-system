@@ -21,8 +21,8 @@ export class CommitteeAssignmentController {
     try {
       assertTrustedOrigin(request, this.options.allowedOrigin());
       const caller = await this.guard.requireAny(request, ["user:manage"]);
-      const { evaluatorId } = parseAssignRequest(await readJsonObject(request));
-      return successResponse(201, { assignment: await this.committee.assignMember({ actingUserId: caller.user.userId, tenderId, evaluatorId }) }, "Committee member assigned.");
+      const { evaluatorEmail, evaluatorId } = parseAssignRequest(await readJsonObject(request));
+      return successResponse(201, { assignment: await this.committee.assignMember({ actingUserId: caller.user.userId, tenderId, evaluatorEmail, evaluatorId }) }, "Committee member assigned.");
     } catch (error) {
       return errorResponse(error, this.options.logger, "assignMember");
     }
