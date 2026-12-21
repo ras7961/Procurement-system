@@ -28,7 +28,7 @@ describe("role-based navigation (links only; the server is the authority)", () =
     expect(links("Procurement Broker")).not.toContain("/authority");
     expect(links("Evaluation Committee")).not.toContain("/contracts");
     expect(links("Administrator")).toContain("/authority");
-    expect(links("Procurement Broker")).toEqual(expect.arrayContaining(["/tenders", "/suppliers", "/contracts", "/reports"]));
+    expect(links("Procurement Broker")).toEqual(expect.arrayContaining(["/tenders", "/suppliers", "/contracts", "/awards", "/insights/delay-risk"]));
     for (const odd of ["admin", "", null, undefined, "__proto__", "constructor"]) expect(navFor(odd)).toEqual([{ href: "/dashboard", label: "Dashboard" }]); // the AI assistant is the sidebar, not a navbar link
     expect(quickActionsFor("Procurement Broker").map((a) => a.href)).toContain("/tenders/new");
     expect(quickActionsFor("Supplier").map((a) => a.href)).not.toContain("/tenders/new");

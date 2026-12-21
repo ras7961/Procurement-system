@@ -48,7 +48,7 @@ for (const target of TARGETS) {
       expect(await repo.clearForUser("u1")).toBe(1);
       expect(await repo.listForUser("u1", 20)).toEqual([]);
       const summary = await repo.summary(new Date(now.getTime() - 60_000));
-      expect(summary.byRole).toEqual([{ role: "Supplier", total: 1, helpful: 0, notHelpful: 0 }, { role: "Procurement Broker", total: 1, helpful: 0, notHelpful: 0 }]);
+      expect(summary.byRole).toEqual([{ role: "Procurement Broker", total: 1, helpful: 0, notHelpful: 0 }, { role: "Supplier", total: 1, helpful: 0, notHelpful: 0 }]);
       expect(JSON.stringify(summary)).not.toMatch(/u[1-3]|What next|Open the tender/);
     });
   });
