@@ -18,8 +18,8 @@ jobs:
     env:
       MONGODB_TEST_REPLICA_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
@@ -48,8 +48,8 @@ jobs:
       DEMO_SEED_PASSWORD: ${{ format('Ci-{0}-{1}-demo', github.run_id, github.run_attempt) }}
       CI: "true"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
