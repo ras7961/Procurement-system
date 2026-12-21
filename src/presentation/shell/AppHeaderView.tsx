@@ -18,8 +18,8 @@ export function AppHeaderView({ session, onLogout, busy, bell, pathname }: { ses
     <header className={session.kind === "signedOut" ? "app-header signed-out" : "app-header"}>
       <nav aria-label="Main" className="app-nav">
         <Link href="/" className="app-brand">{session.kind === "signedOut" ? <>AI-Assisted <span className="brand-accent">Procurement</span> System</> : <>AI <span className="brand-accent">Procurement</span></>}</Link>
-        {session.kind === "signedOut" && <a href="/public" className="nav-link" aria-current={pathname === "/public" ? "page" : undefined}>Public tenders</a>}
-        {items.map((i) => <a key={i.href} href={i.href} className="nav-link" aria-current={i.href === current ? "page" : undefined}>{i.label}</a>)}
+        {session.kind === "signedOut" && <Link href="/public" className="nav-link" aria-current={pathname === "/public" ? "page" : undefined}>Public tenders</Link>}
+        {items.map((i) => <Link key={i.href} href={i.href} className="nav-link" aria-current={i.href === current ? "page" : undefined}>{i.label}</Link>)}
       </nav>
       <div className="app-user">
         {session.kind === "signedIn" && <>{bell}<span className="app-user-name">{session.fullName} ({session.roleName})</span><Link href="/account/password" className="nav-link" aria-current={pathname === "/account/password" ? "page" : undefined}>Change password</Link><button type="button" className="btn" onClick={onLogout} disabled={busy}>Sign out</button></>}

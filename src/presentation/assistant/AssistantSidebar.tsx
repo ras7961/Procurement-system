@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnswerText } from "@/presentation/ai/AnswerText";
 import { AssistantNextSteps } from "./AssistantNextSteps";
@@ -7,6 +8,8 @@ import { AssistantFeedback } from "./AssistantFeedback";
 import { api } from "@/presentation/shell/apiClient";
 import { useSession } from "@/presentation/shell/useSession";
 import { historyFor, HISTORY_LIMIT, isSendKey, MAX_QUESTION, olderMessagesIgnored, questionProblem, type AssistantAnswer, type ChatMessage } from "./chat";
+import { useAssistantChat } from "./useAssistantChat";
+import { loadPanelOpen, savePanelOpen } from "./chatStorage";
 
 interface Badge { sectionHref: string; label: string; count: number }
 interface WorkItem { sectionHref: string; href: string; title: string; updatedAt: string }
@@ -24,19 +27,32 @@ const startOfToday = (): number => {
 /**
  * Stage 18/23/24 as a panel: the role-based AI assistant lives in a collapsible chat sidebar on every page instead of a navbar link. It opens with
  * a deterministic "today's tasks / left from yesterday" briefing built from the user's own work inbox (no model involved), then answers questions
- * from the records the signed-in user may see. The conversation is kept in the browser only; the model can be wrong and can never decide anything.
+ * from the records the signed-in user may see. The conversation is saved in this browser (localStorage) per user until New or Sign out, separate
+ * from the full assistant page; the model can be wrong and can never decide anything.
  */
 export function AssistantSidebar() {
   const me = useSession();
   const pathname = usePathname();
+  const userId = me?.userId ?? null;
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const { messages, setMessages, nextId, reset } = useAssistantChat(me?.userId, "sidebar");
+  const restoredForUser = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (userId === null || restoredForUser.current === userId) return;
+    restoredForUser.current = userId;
+    setOpen(loadPanelOpen(userId));
+  }, [userId]);
+
+  const setPanelOpen = useCallback((next: boolean) => {
+    setOpen(next);
+    if (userId !== null) savePanelOpen(userId, next);
+  }, [userId]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [briefing, setBriefing] = useState<Briefing>({ kind: "idle" });
   const [briefOpen, setBriefOpen] = useState(true);
-  const nextId = useRef(1);
   const generation = useRef(0);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -60,7 +76,7 @@ export function AssistantSidebar() {
     if (issue) { setProblem(issue); return; }
     const question = text.trim();
     const askedAt = generation.current;
-    const asked: ChatMessage = { id: nextId.current++, role: "user", text: question };
+    const asked: ChatMessage = { id: nextId(), role: "user", text: question };
     setProblem(null); setDraft(""); setBusy(true);
     setMessages([...base, asked]);
     setBriefOpen(false);
@@ -68,15 +84,15 @@ export function AssistantSidebar() {
       if (generation.current !== askedAt) return;
       setBusy(false);
       const reply: ChatMessage = r.ok
-        ? { id: nextId.current++, role: "assistant", text: r.data.answer, answer: r.data }
-        : { id: nextId.current++, role: "assistant", text: r.message, failed: true, retryOf: question };
+        ? { id: nextId(), role: "assistant", text: r.data.answer, answer: r.data }
+        : { id: nextId(), role: "assistant", text: r.message, failed: true, retryOf: question };
       setMessages((all) => [...all, reply]);
     });
   };
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (!busy) send(draft, messages); };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (isSendKey(e.nativeEvent)) { e.preventDefault(); submit(); } };
   const retry = (m: ChatMessage) => { if (busy || !m.retryOf) return; send(m.retryOf, messages.slice(0, -2)); };
-  const newChat = () => { generation.current += 1; setMessages([]); setDraft(""); setProblem(null); setBusy(false); setBriefOpen(true); };
+  const newChat = () => { generation.current += 1; reset(); setDraft(""); setProblem(null); setBusy(false); setBriefOpen(true); };
   const planDay = () => { if (!busy) send(PLAN_QUESTION, messages); };
 
   if (me === null || me === undefined || pathname === "/assistant" || pathname === "/account/password") return null;
@@ -89,7 +105,7 @@ export function AssistantSidebar() {
 
   return (
     <>
-      <button type="button" className="assistant-launcher" aria-expanded={open} aria-controls="assistant-dock" onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="assistant-launcher" aria-expanded={open} aria-controls="assistant-dock" onClick={() => setPanelOpen(!open)}>
         <span aria-hidden="true">✦</span> Ask the AI
       </button>
       {open && (
@@ -106,7 +122,7 @@ export function AssistantSidebar() {
             </div>
             <div className="assistant-dock-actions">
               <button type="button" className="assistant-dock-btn" onClick={newChat} disabled={messages.length === 0 && !busy}>New</button>
-              <button type="button" className="assistant-dock-btn" aria-label="Minimise the assistant" title="Minimise (push down)" onClick={() => setOpen(false)}>▾</button>
+              <button type="button" className="assistant-dock-btn" aria-label="Minimise the assistant" title="Minimise (push down)" onClick={() => setPanelOpen(false)}>▾</button>
             </div>
           </header>
 
@@ -128,7 +144,7 @@ export function AssistantSidebar() {
                   <>
                     <p className="assistant-brief-summary">{data.summary}</p>
                     <ul className="assistant-brief-list">
-                      {data.badges.slice(0, 4).map((b) => <li key={b.sectionHref}><a href={b.sectionHref}>{b.label}</a><span className="assistant-brief-count">{b.count}</span></li>)}
+                      {data.badges.slice(0, 4).map((b) => <li key={b.sectionHref}><Link href={b.sectionHref}>{b.label}</Link><span className="assistant-brief-count">{b.count}</span></li>)}
                     </ul>
                     {leftover.length > 0 && <p className="assistant-brief-left">Left from before today: {leftover.length} {leftover.length === 1 ? "item" : "items"}, e.g. {leftover[0]!.title}.</p>}
                   </>

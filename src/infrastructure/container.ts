@@ -410,7 +410,10 @@ export function createContainer(source: Readonly<Record<string, string | undefin
   const aiService = cloudAISettings
     ? new FailoverAIServiceAdapter(
         [{ name: "cloud", ai: new OpenAICompatibleCloudAIServiceAdapter(cloudAISettings) }, { name: "local", ai: localAI }],
-        ({ from, to }) => logger.logWarning("AI provider unavailable; using the fallback.", { from, to }),
+        ({ from, to, error }) => {
+          const e = error as { name?: unknown; code?: unknown; details?: unknown } | null;
+          logger.logWarning("AI provider unavailable; using the fallback.", { from, to, error: { name: e?.name, code: e?.code, details: e?.details } });
+        },
       )
     : localAI;
 

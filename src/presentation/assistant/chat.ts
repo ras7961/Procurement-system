@@ -1,6 +1,6 @@
 /**
  * Stage 23: pure chat logic for the assistant screen (no React, no I/O), so it can be tested without a browser.
- * The conversation lives in the browser only. The server is stateless: with each question the browser sends the last few finished messages.
+ * The conversation lives in this browser (localStorage) until New or Sign out. The server is stateless: with each question the browser sends the last few finished messages.
  */
 export const MIN_QUESTION = 3;
 export const MAX_QUESTION = 500;

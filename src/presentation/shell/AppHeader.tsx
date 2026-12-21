@@ -2,6 +2,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NotificationBell } from "@/presentation/notifications/NotificationBell";
+import { clearAllChats } from "@/presentation/assistant/chatStorage";
 import { api } from "./apiClient";
 import { AppHeaderView, type Session } from "./AppHeaderView";
 
@@ -19,6 +20,6 @@ export function AppHeader() {
     });
     return () => { active = false; };
   }, []);
-  const logout = () => { setBusy(true); void api("POST", "/api/auth/logout", {}).then(() => { window.location.replace("/login"); }); };
+  const logout = () => { setBusy(true); void api("POST", "/api/auth/logout", {}).then(() => { clearAllChats(); window.location.replace("/login"); }); };
   return <AppHeaderView session={session} busy={busy} onLogout={logout} bell={<NotificationBell />} pathname={pathname ?? undefined} />;
 }

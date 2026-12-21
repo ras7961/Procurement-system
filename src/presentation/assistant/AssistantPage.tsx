@@ -9,6 +9,7 @@ import { api } from "@/presentation/shell/apiClient";
 import { useSession } from "@/presentation/shell/useSession";
 import { Btn, Page } from "@/presentation/shell/ui";
 import { historyFor, HISTORY_LIMIT, isSendKey, MAX_QUESTION, olderMessagesIgnored, questionProblem, type AssistantAnswer, type ChatMessage } from "./chat";
+import { useAssistantChat } from "./useAssistantChat";
 
 export const SUGGESTIONS: Record<string, string[]> = {
   Administrator: ["What do I do to assign an approver for an award?", "Summarise the procurement requests waiting for action.", "Which contracts end soon?"],
@@ -18,16 +19,15 @@ export const SUGGESTIONS: Record<string, string[]> = {
 };
 
 /**
- * Role-based AI assistant as a chat. The conversation is kept in this page only (it is gone when you leave or press New chat);
- * the server stores nothing. It answers from what the signed-in user may see (and, optionally, one tender or bid) and can never decide or change anything.
+ * Role-based AI assistant as a chat. The conversation is saved in this browser (localStorage) per user until New chat or Sign out, separate
+ * from the floating sidebar; the server stores nothing. It answers from what the signed-in user may see (and, optionally, one tender or bid) and can never decide or change anything.
  */
 export function AssistantPage({ tenderId, bidId }: { tenderId?: string; bidId?: string }) {
   const me = useSession();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const { messages, setMessages, nextId, reset } = useAssistantChat(me?.userId, "page");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const nextId = useRef(1);
   const generation = useRef(0); // bumped by "New chat" so a late answer to an old conversation is ignored
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -41,22 +41,22 @@ export function AssistantPage({ tenderId, bidId }: { tenderId?: string; bidId?: 
     if (issue) { setProblem(issue); return; }
     const question = text.trim();
     const mine = generation.current;
-    const asked: ChatMessage = { id: nextId.current++, role: "user", text: question };
+    const asked: ChatMessage = { id: nextId(), role: "user", text: question };
     setProblem(null); setDraft(""); setBusy(true);
     setMessages([...base, asked]);
     void api<AssistantAnswer>("POST", "/api/assistant", { question, history: historyFor(base), ...(tenderId ? { tenderId } : {}), ...(bidId ? { bidId } : {}) }).then((r) => {
       if (generation.current !== mine) return;
       setBusy(false);
       const reply: ChatMessage = r.ok
-        ? { id: nextId.current++, role: "assistant", text: r.data.answer, answer: r.data }
-        : { id: nextId.current++, role: "assistant", text: r.message, failed: true, retryOf: question };
+        ? { id: nextId(), role: "assistant", text: r.data.answer, answer: r.data }
+        : { id: nextId(), role: "assistant", text: r.message, failed: true, retryOf: question };
       setMessages((all) => [...all, reply]);
     });
   };
   const submit = (e?: FormEvent) => { e?.preventDefault(); if (!busy) send(draft, messages); };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (isSendKey(e.nativeEvent)) { e.preventDefault(); submit(); } };
   const retry = (m: ChatMessage) => { if (busy || !m.retryOf) return; send(m.retryOf, messages.slice(0, -2)); }; // drop the failed reply and the question it answered, then ask again
-  const newChat = () => { generation.current += 1; setMessages([]); setDraft(""); setProblem(null); setBusy(false); };
+  const newChat = () => { generation.current += 1; reset(); setDraft(""); setProblem(null); setBusy(false); };
   const starters = SUGGESTIONS[me?.roleName ?? ""] ?? [];
   const ignored = olderMessagesIgnored(messages);
   const lastIsFailed = messages.length > 0 && messages[messages.length - 1]!.failed === true;

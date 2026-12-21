@@ -45,7 +45,10 @@ const B = 'http://localhost:3100', PW = process.env.DEMO_SEED_PASSWORD; const ou
   ok('New chat clears the conversation', (await page.locator('.chat-msg').count()) === 0 && (await page.locator('.chat-chip').count()) === 3);
   await page.fill('#chat-input', 'Fresh start question'); await page.press('#chat-input', 'Enter'); await page.waitForSelector('.chat-msg-assistant', { timeout: 30000 });
   ok('first message after New chat has no history', bodies[bodies.length - 1].history.length === 0);
-  ok('no conversation text was stored in the browser', await page.evaluate(() => !JSON.stringify([localStorage, sessionStorage].map(s => Object.entries(s))).includes('Fresh start')));
+  const storedChats = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('procurement.assistant.chat.v1:')));
+  ok('conversation is stored in localStorage for this page', storedChats.length === 1 && storedChats[0][0].includes(':page:') && storedChats[0][1].includes('Fresh start question'));
+  await page.reload(); await page.waitForSelector('.chat-msg-assistant');
+  ok('conversation survives a page reload', (await page.locator('.chat-msg-user').count()) === 1 && (await page.locator('.chat-msg-assistant').count()) === 1);
   // mobile
   await page.setViewportSize({ width: 375, height: 700 }); await page.waitForTimeout(300);
   ok('mobile: no horizontal scroll', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
