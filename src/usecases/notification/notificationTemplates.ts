@@ -1,11 +1,12 @@
-import type { WorkflowEventType } from "@/entities/WorkflowEvent";
+import type { StoredWorkflowEventType } from "@/entities/WorkflowEvent";
 
 /**
  * Fixed, generic notification texts (Stage 7). They are written here, never assembled from stored or client text, so a notification can
  * never contain a score, price, justification, supplier name, bid content or any other restricted data. What happened is stated; the
  * details stay behind the related record's own authorization.
  */
-export const NOTIFICATION_TEXT: Readonly<Record<WorkflowEventType, { title: string; message: string }>> = {
+export const NOTIFICATION_TEXT: Readonly<Record<StoredWorkflowEventType, { title: string; message: string }>> = {
+  "account.login": { title: "New sign-in", message: "You signed in to your account. If this was not you, change your password and tell an administrator." },
   "tender.published": { title: "Tender published", message: "A tender you manage has been published." },
   "tender.closed": { title: "Tender closed", message: "A tender you are involved in has been closed for submissions." },
   "tender.cancelled": { title: "Tender cancelled", message: "A tender you are involved in has been cancelled." },

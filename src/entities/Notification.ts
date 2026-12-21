@@ -1,5 +1,5 @@
 import { InvalidNotificationException } from "./exceptions";
-import { WORKFLOW_ENTITY_TYPES, WORKFLOW_EVENT_TYPES, type WorkflowEntityType, type WorkflowEventType } from "./WorkflowEvent";
+import { STORED_WORKFLOW_EVENT_TYPES, WORKFLOW_ENTITY_TYPES, type StoredWorkflowEventType, type WorkflowEntityType } from "./WorkflowEvent";
 
 /**
  * Notification (Stage 7): an in-app, INFORMATIONAL message for ONE user, created by the notification worker from a workflow event.
@@ -16,7 +16,7 @@ export interface NotificationProps {
   notificationId: string;
   recipientUserId: string;
   eventId: string;
-  type: WorkflowEventType;
+  type: StoredWorkflowEventType;
   relatedEntityType: WorkflowEntityType;
   relatedEntityId: string;
   title: string;
@@ -30,7 +30,7 @@ export class Notification {
   private constructor(props: NotificationProps) {
     const issues: string[] = [];
     for (const field of ["notificationId", "recipientUserId", "eventId", "relatedEntityId"] as const) if (typeof props?.[field] !== "string" || !ID.test(props[field])) issues.push(`${field} is required`);
-    if (!(WORKFLOW_EVENT_TYPES as readonly unknown[]).includes(props?.type)) issues.push("type is invalid");
+    if (!(STORED_WORKFLOW_EVENT_TYPES as readonly unknown[]).includes(props?.type)) issues.push("type is invalid");
     if (!(WORKFLOW_ENTITY_TYPES as readonly unknown[]).includes(props?.relatedEntityType)) issues.push("relatedEntityType is invalid");
     if (typeof props?.title !== "string" || props.title.trim() === "" || props.title.length > 120) issues.push("title must be 1 to 120 characters");
     if (typeof props?.message !== "string" || props.message.trim() === "" || props.message.length > 300) issues.push("message must be 1 to 300 characters");

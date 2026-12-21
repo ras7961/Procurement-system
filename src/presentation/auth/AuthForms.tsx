@@ -26,14 +26,29 @@ export function LoginPage() {
   };
   return (
     <Page title="Sign in" intro="Use the account issued to you.">
-      <form onSubmit={submit} noValidate className="card auth-card" style={{ maxWidth: 420 }}>
-        <Field label="Email" id="email" required error={errors.email}><input id="email" type="email" autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} style={inputStyle} aria-invalid={errors.email ? true : undefined} /></Field>
-        <Field label="Password" id="password" required error={errors.password}><input id="password" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} style={inputStyle} aria-invalid={errors.password ? true : undefined} /></Field>
-        {redirected && !message && <Alert kind="info">Your session has ended (after an hour without activity, or after 8 hours in total). Please sign in again to continue.</Alert>}
-        {message && <Alert kind="error">{message}</Alert>}
-        <Btn type="submit" kind="primary" disabled={busy}>{busy ? "Signing inâ€¦" : "Sign in"}</Btn>
-      </form>
-      <p>New supplier? <Link href="/register">Register your company account</Link>.</p>
+      <div className="auth-layout">
+        <div className="auth-main">
+          <form onSubmit={submit} noValidate className="card auth-card">
+            <Field label="Email" id="email" required error={errors.email}><input id="email" type="email" autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} style={inputStyle} aria-invalid={errors.email ? true : undefined} /></Field>
+            <Field label="Password" id="password" required error={errors.password}><input id="password" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} style={inputStyle} aria-invalid={errors.password ? true : undefined} /></Field>
+            {redirected && !message && <Alert kind="info">Your session has ended (after an hour without activity, or after 8 hours in total). Please sign in again to continue.</Alert>}
+            {message && <Alert kind="error">{message}</Alert>}
+            <Btn type="submit" kind="primary" disabled={busy}>{busy ? "Signing inâ€¦" : "Sign in"}</Btn>
+          </form>
+          <p>New supplier? <Link href="/register">Register your company account</Link>.</p>
+        </div>
+        <aside className="card auth-demo-note" aria-label="Demo accounts">
+          <h2>Demo accounts</h2>
+          <p>To use DEMO ACCOUNTS, sign in with any of these emails:</p>
+          <ul>
+            <li><code>admin@demo.test</code></li>
+            <li><code>broker1@demo.test</code></li>
+            <li><code>supplier1@demo.test</code></li>
+            <li><code>committee1@demo.test</code></li>
+          </ul>
+          <p>Password for all: <code>1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1u2v3w4x5y6z7</code></p>
+        </aside>
+      </div>
     </Page>
   );
 }

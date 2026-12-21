@@ -74,7 +74,7 @@ export class NotificationRecipientResolver {
     const recipients: string[] = [];
     for (const candidate of candidates) {
       // Account events are about the actor on purpose: the account owner is the one person who is told.
-      const own = event.type === "account.daily_summary" || event.type === "account.password_changed";
+      const own = event.type === "account.login" || event.type === "account.daily_summary" || event.type === "account.password_changed";
       if ((candidate.userId === event.actorUserId && !own) || recipients.includes(candidate.userId)) continue;
       if (await this.#eligible(candidate)) recipients.push(candidate.userId);
     }
@@ -172,6 +172,7 @@ export class NotificationRecipientResolver {
         const assignment = await this.#assignment(refs.assignmentId);
         return [committeeMember(assignment.evaluatorId)]; // the removed member is told; the record stays as history
       }
+      case "account.login": // retired type: kept so an old pending outbox row can still drain
       case "account.daily_summary":
       case "account.password_changed":
         return [{ userId: event.entityId, permission: null, role: null }]; // the account owner only; the account must still be Active

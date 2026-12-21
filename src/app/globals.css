@@ -348,11 +348,22 @@ summary { cursor: pointer; color: var(--link); font-weight: 600; }
 
 /* ---------- sign-in and registration ---------- */
 .auth-card { margin: var(--space-4) auto 0; max-width: 440px; }
+.auth-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: var(--space-4); align-items: start; max-width: 860px; margin: 0 auto; }
+.auth-main .auth-card { margin: var(--space-4) 0 0; max-width: none; }
+.auth-demo-note { margin-top: var(--space-4); font-size: var(--fs-sm); line-height: 1.5; }
+.auth-demo-note h2 { margin: 0 0 var(--space-2); font-size: 1.05rem; }
+.auth-demo-note ul { margin: var(--space-2) 0; padding-left: 1.1rem; }
+.auth-demo-note code { word-break: break-all; font-size: 0.85em; }
 body:has(.app-header.signed-out) main { max-width: 560px !important; }
+body:has(.app-header.signed-out):has(.auth-layout) main { max-width: 940px !important; }
 body:has(.app-header.signed-out) .page-head { justify-content: center; text-align: center; }
 body:has(.app-header.signed-out) main h1 { text-align: center; }
 body:has(.app-header.signed-out) main h1::after { margin-left: auto; margin-right: auto; }
 body:has(.app-header.signed-out) .landing { max-width: var(--content-width); }
+@media (max-width: 760px) {
+  .auth-layout { grid-template-columns: 1fr; }
+  .auth-demo-note { margin-top: 0; }
+}
 .badge:not([class*="badge-"]) { background: #f1ead9; color: #4a3d30; }
 
 /* ---------- small screens ---------- */

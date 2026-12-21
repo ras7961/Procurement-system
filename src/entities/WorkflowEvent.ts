@@ -29,6 +29,15 @@ export const WORKFLOW_EVENT_TYPES = [
 ] as const;
 export type WorkflowEventType = (typeof WORKFLOW_EVENT_TYPES)[number];
 
+/**
+ * Event types that are no longer recorded but may still exist in stored notifications and in the outbox from earlier releases.
+ * They stay readable/processable so retired history never breaks the notification list or blocks the queue.
+ */
+export const RETIRED_WORKFLOW_EVENT_TYPES = ["account.login"] as const;
+export type RetiredWorkflowEventType = (typeof RETIRED_WORKFLOW_EVENT_TYPES)[number];
+export type StoredWorkflowEventType = WorkflowEventType | RetiredWorkflowEventType;
+export const STORED_WORKFLOW_EVENT_TYPES = [...WORKFLOW_EVENT_TYPES, ...RETIRED_WORKFLOW_EVENT_TYPES] as const;
+
 export const WORKFLOW_ENTITY_TYPES = ["tender", "bid", "evaluation_report", "award", "reevaluation", "contract", "milestone", "committee_assignment", "tender_evaluation", "user"] as const;
 export type WorkflowEntityType = (typeof WORKFLOW_ENTITY_TYPES)[number];
 
@@ -45,7 +54,7 @@ const KEY = /^[A-Za-z0-9._:\-]{1,300}$/;
 
 /** What a use case supplies to record an event. */
 export interface WorkflowEventInput {
-  type: WorkflowEventType;
+  type: StoredWorkflowEventType;
   entityType: WorkflowEntityType;
   entityId: string;
   references?: WorkflowReferences;
@@ -59,7 +68,7 @@ export interface WorkflowEventInput {
 export interface WorkflowEventProps {
   eventId: string;
   eventKey: string;
-  type: WorkflowEventType;
+  type: StoredWorkflowEventType;
   entityType: WorkflowEntityType;
   entityId: string;
   references: WorkflowReferences;
@@ -86,7 +95,7 @@ export class WorkflowEvent {
     const issues: string[] = [];
     if (typeof props?.eventId !== "string" || !ID.test(props.eventId)) issues.push("eventId is required");
     if (typeof props?.eventKey !== "string" || !KEY.test(props.eventKey)) issues.push("eventKey is invalid");
-    if (!(WORKFLOW_EVENT_TYPES as readonly unknown[]).includes(props?.type)) issues.push("type is not a known event type");
+    if (!(STORED_WORKFLOW_EVENT_TYPES as readonly unknown[]).includes(props?.type)) issues.push("type is not a known event type");
     if (!(WORKFLOW_ENTITY_TYPES as readonly unknown[]).includes(props?.entityType)) issues.push("entityType is not a known entity type");
     if (typeof props?.entityId !== "string" || !ID.test(props.entityId)) issues.push("entityId is required");
     if (props?.actorUserId !== null && (typeof props?.actorUserId !== "string" || !ID.test(props.actorUserId))) issues.push("actorUserId must be a user id or null");

@@ -5,6 +5,7 @@ import { fakeConnection, FakeMongoCollection } from "../support/fakeMongoCollect
 import { InMemoryNotificationRepository } from "../support/InMemoryNotificationRepository";
 import { InMemoryWorkflowEventRepository } from "../support/InMemoryWorkflowEventRepository";
 import { makeEvent, makeNote, runNotificationContract, runWorkflowEventContract } from "../support/notificationRepositoryContract";
+import { TENDER_NOW } from "../support/fixtures";
 
 // In-memory doubles and the Mongo repositories over a FAKE collection (NOT a real server). Real MongoDB: tests/integration/mongo-notifications.test.ts.
 runWorkflowEventContract("in-memory", () => new InMemoryWorkflowEventRepository());
@@ -37,5 +38,15 @@ describe("Mongo repositories: indexes and stored shape", () => {
     await repo.createMany([makeNote("n", "u", "e")]);
     [...notes.documents.values()][0]!.title = "";
     await expect(repo.findPageForUser("u", { limit: 5 })).rejects.toMatchObject({ code: expect.stringMatching(/DATABASE/) });
+  });
+  it("a retired account.login notification from an earlier release stays readable and can be marked read", async () => {
+    const notes = new FakeMongoCollection();
+    const repo = new MongoNotificationRepository(fakeConnection(notes));
+    await repo.createMany([makeNote("n", "u", "e")]);
+    Object.assign([...notes.documents.values()][0]!, { type: "account.login", title: "New sign-in", message: "You signed in to your account." });
+    const page = await repo.findPageForUser("u", { limit: 5 });
+    expect(page.items[0]!.toJSON()).toMatchObject({ type: "account.login", title: "New sign-in" });
+    expect(await repo.markAllRead("u", TENDER_NOW, 10)).toBe(1);
+    expect(await repo.countUnread("u")).toBe(0);
   });
 });

@@ -2,7 +2,37 @@
 
 AI-Assisted Broker-Centric Procurement Evaluation and Contract Administration System for Public Organizations.
 
-**Status: Stage 1F, role seeding and authorization.** The foundation (Stage 0), user and role entities (1A), MongoDB repositories and Argon2id hashing (1B), authentication use cases (1C), JWT with persistent revocation (1D) the HTTP authentication endpoints (1E) and role seeding with permission-based authorization (1F) exist. Tender, supplier, bid, evaluation, contract and AI features are added stage by stage, following the SRS, SDD and ODD. No route is protected by a permission yet because no feature routes exist; the reusable guard is ready for them. Tender assignments and record ownership checks wait for the Tender, Bid and Supplier modules.
+The system covers the complete public procurement lifecycle: procurement requests, tender preparation and publishing, supplier bid submission, committee evaluation, award approval, contract and milestone administration, in-app notifications, dashboards, reports and an AI assistant. It is built as a role-based web application with a Next.js frontend, REST API, MongoDB persistence and background workers for notifications and award reconciliation.
+
+## What the system does
+
+- **Role-based access:** Administrators manage users, roles, suppliers and system oversight; Procurement Brokers create and manage tenders, evaluate procurement requests and administer contracts; Suppliers register, manage their profile and submit bids; Evaluation Committee members are assigned to tenders, declare conflicts of interest and submit independent evaluations.
+- **Controlled procurement workflow:** business rules, separation of duties, conflict-of-interest checks and status transitions are enforced by backend use cases and authorization checks, not only by the user interface.
+- **AI decision support:** the AI assistant can explain workflows, answer role-specific questions and help reviewers analyse tenders and bids, but it is advisory only. It never scores, ranks, approves, rejects or awards.
+- **Traceability and notifications:** important workflow steps create durable events that become in-app notifications, and consequential actions are recorded in an audit trail. Dashboards and reports are read-only views over persisted procurement data.
+- **Document and contract management:** authorized users attach and version documents, manage contract terms and amendments, track milestones, record supplier performance and view overdue milestones.
+
+## End-to-end procurement workflow
+
+1. **Procurement request:** a request is submitted, reviewed and approved. A Procurement Broker can assign it and convert an approved request into a tender.
+2. **Tender setup:** the broker prepares the tender, defines its evaluation setup and eligibility requirements, assigns committee members and publishes the tender when ready. Published tenders accept bids until the submission deadline, after which they automatically close.
+3. **Bid submission:** registered suppliers maintain their profile and submit a technical and financial bid while the tender is Published and before its deadline. Bids remain sealed until the tender closes; a supplier may withdraw a submitted bid under the allowed rules.
+4. **Evaluation committee:** counted committee members declare any conflict of interest and evaluate bids independently. The committee completes its evaluation, resolves collective readiness and submits the evaluation report with a ranked recommendation.
+5. **Award preparation and approval:** a pending award is prepared from the completed evaluation report. An official with valid, conflict-free approval authority for that tender approves, rejects or returns the award. The broker and other interested parties cannot decide their own award.
+6. **Reevaluation (when needed):** a returned award can trigger a controlled reevaluation round. A replacement report is stored as a new version; earlier reports, scores and decisions remain readable as history.
+7. **Contract administration:** an approved award can become a contract. The broker or Administrator activates, suspends, resumes, completes or terminates the contract, records amendments, tracks milestones and records supplier performance. Suppliers can read their own non-Draft contracts.
+8. **Monitoring, notifications and audit:** workflow events create in-app notifications for the right recipients, the header bell shows unread counts, dashboards and reports summarize procurement activity, the audit log records consequential actions and the AI assistant answers questions using only data the signed-in user is allowed to see.
+
+## Who uses the system
+
+| Role | Main responsibilities |
+|---|---|
+| **Administrator** | Manage users, roles, suppliers and oversight views; review audit and reports. |
+| **Procurement Broker** | Manage procurement requests and tenders, assign evaluation committees, prepare awards, create and administer contracts. |
+| **Supplier** | Maintain the company profile and submit or withdraw bids on published tenders. |
+| **Evaluation Committee** | Evaluate assigned tenders, declare conflicts of interest and complete evaluation reports. |
+
+Features are added stage by stage following the SRS, SDD and ODD. See the stage sections below for the detailed rules, APIs, tests and known limitations of each module.
 
 ## Stack
 
